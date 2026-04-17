@@ -8,10 +8,21 @@ from .document_models import (
     canonical_document_id,
     canonical_document_version_id,
 )
+from .ingestion_models import (
+    DeduplicationStatus,
+    IngestionJobRecord,
+    IngestionJobStatus,
+    IngestionVersionPayload,
+    IngestionWorkflowKind,
+    SourceRecord,
+    SourceRegistrationStatus,
+    canonical_source_id,
+)
 from .settings import AppSettings, DOMAIN_NAMES, DeploymentEnvironment, EnvironmentTargets
 
 __all__ = [
     "AppSettings",
+    "DeduplicationStatus",
     "DeploymentEnvironment",
     "DOMAIN_NAMES",
     "DocumentLifecycleStatus",
@@ -20,7 +31,14 @@ __all__ = [
     "DocumentReference",
     "DocumentVersionRecord",
     "EnvironmentTargets",
+    "IngestionJobRecord",
+    "IngestionJobStatus",
+    "IngestionVersionPayload",
+    "IngestionWorkflowKind",
+    "SourceRecord",
+    "SourceRegistrationStatus",
     "canonical_document_id",
     "canonical_document_version_id",
+    "canonical_source_id",
     "create_app",
 ]

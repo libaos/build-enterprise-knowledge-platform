@@ -80,7 +80,7 @@
 - 备注：开放问题：主数据存储引擎未定。该 issue 是 2.1、3.4、5.x、6.x 的共同依赖。
 
 ### BEKP-02-01 设计 source-document-version-job 持久化模型
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 2 / backend
 - 工作内容：设计 source、document、document version 和 ingestion job 的持久化模型，明确主记录字段、状态字段和关联键。该 issue 不实现具体 connector，只落清摄取主数据边界。
 - 结束的验收标准：知识接入中心 SHALL 为每个文档版本持久化版本号、生效时间、失效时间、所属部门、密级和 owner； ref: openspec/changes/build-enterprise-knowledge-platform/specs/knowledge-ingestion-hub/spec.md:25-26; WHEN 新文档版本被提交进入摄取流程 → THEN 系统 MUST 要求提供共享模型中定义的生命周期和归属元数据； ref: openspec/changes/build-enterprise-knowledge-platform/specs/knowledge-ingestion-hub/spec.md:28-30; WHEN 一次摄取请求被系统接受 → THEN 系统 MUST 产生可查询的任务记录； ref: openspec/changes/build-enterprise-knowledge-platform/specs/knowledge-ingestion-hub/spec.md:39-41
