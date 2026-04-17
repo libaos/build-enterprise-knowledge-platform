@@ -30,4 +30,4 @@ DOMAIN_MODULES = (
 
 
 def enabled_modules(settings: AppSettings) -> tuple[DomainModule, ...]:
-    return tuple(module for module in DOMAIN_MODULES if module.name in settings.enabled_domains)
+    return tuple(module for module in DOMAIN_MODULES if module.name in settings.effective_enabled_domains)

@@ -41,7 +41,7 @@
 - 备注：平台基础依赖项，阻塞 2-6 阶段。Non-Goal: 不在本 issue 中拆成微服务或设计前端控制台。
 
 ### BEKP-01-02 建立环境隔离配置模型
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 1 / infra
 - 工作内容：建立开发、测试、生产环境隔离的统一配置模型，明确配置来源、存储目标和索引目标。该 issue 不决定具体存储厂商，但必须把环境边界做实。
 - 结束的验收标准：平台 SHALL 隔离开发、测试和生产环境； ref: openspec/changes/build-enterprise-knowledge-platform/specs/platform-foundation/spec.md:25-26; WHEN 同一类流程分别在不同环境中执行 → THEN 配置、存储和索引目标 MUST 按环境隔离且不能相互污染； ref: openspec/changes/build-enterprise-knowledge-platform/specs/platform-foundation/spec.md:28-30

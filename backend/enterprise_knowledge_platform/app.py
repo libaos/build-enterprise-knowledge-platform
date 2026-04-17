@@ -9,7 +9,7 @@ from .tracing import register_trace_middleware
 
 
 def create_app(settings: AppSettings | None = None) -> FastAPI:
-    app_settings = settings or AppSettings()
+    app_settings = settings or AppSettings.from_env()
     app = FastAPI(
         title=app_settings.title,
         version=app_settings.version,
@@ -22,6 +22,10 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
     async def healthz() -> dict[str, object]:
         return {
             "status": "ok",
+            "environment": app_settings.environment.value,
+            "config_source": app_settings.config_source,
+            "storage_target": app_settings.targets.storage_namespace,
+            "index_target": app_settings.targets.index_namespace,
             "enabled_domains": list(app_settings.ordered_enabled_domains),
         }
 
