@@ -223,7 +223,7 @@
 - 备注：开放问题：置信度与拒答阈值如何校准仍未定。
 
 ### BEKP-04-02 实现只检索模式
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 4 / backend
 - 工作内容：实现只检索模式，返回结构化证据结果而不生成综合答案文本，并保持与统一答案信封兼容。该 issue 不处理生成模型。
 - 结束的验收标准：WHEN 调用方选择只检索模式 → THEN 响应 MUST 返回结构化证据结果而不生成综合答案文本，同时保留 citation 元数据； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:10-12; WHEN 调用方在只检索和检索加生成两种模式之间切换 → THEN 系统 MUST 保持同一查询身份和证据 trace，并返回符合模式的输出结构； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:28-30
