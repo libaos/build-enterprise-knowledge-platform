@@ -418,7 +418,7 @@
 - 备注：Blocked by: BEKP-07-01, BEKP-06-01。
 
 ### BEKP-07-03 完成首次跨域联调并沉淀后续 change
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 7 / both
 - 工作内容：完成第一次跨域联调验证，覆盖摄取、检索、问答、运维和评估链路，并把发现的问题沉淀为后续 OpenSpec change。该 issue 是一期收口动作，不新增功能范围。
 - 结束的验收标准：Migration Plan 要求按平台基础、接入、检索、问答、运维、评估顺序完成分阶段落地； ref: openspec/changes/build-enterprise-knowledge-platform/design.md:111-118; WHEN 团队在能力变更后重新执行评估 → THEN 系统 MUST 把每次评估结果作为独立历史记录保存； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:6-8; WHEN 运维人员排查一次有问题的回答 → THEN 控制台 MUST 提供 query trace、检索证据和回答链路上下文； ref: openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:17-19
@@ -428,4 +428,4 @@
 - 排除文件：.codex/**；openspec/changes/archive/**；无关 issues/*.csv（除当前基线 CSV 状态同步外）；本地密钥、.env*、缓存、导出物、二进制产物；超出当前 phase 的跨域重构；与当前 issue 无关的历史文档重写
 - 提交文件：backend/**（当前任务相关模块）；tests/**（联调与回归验证）；docs/**（仅联调说明、运行说明、回滚说明）；2026-04-17_12-26-58-build-enterprise-knowledge-platform.csv（仅在同步 owner / state / 备注时提交）；issues/build-enterprise-knowledge-platform_plan.md（仅在同步执行计划时提交）
 - 依据 refs：openspec/changes/build-enterprise-knowledge-platform/tasks.md:51; openspec/changes/build-enterprise-knowledge-platform/design.md:103-123; openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:6-8; openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:17-19
-- 备注：Blocked by: phases 2-6 的可运行最小闭环。该任务需要把联调发现继续沉淀到后续 OpenSpec change。
+- 备注：已通过 `tests/test_phase_one_cross_domain_integration.py` 完成首次跨域联调，验证 test 环境种子集的 ingest→retrieval→answer→operations→evaluation 链路，并确认 FAQ 检索修复后评估历史会追加独立运行记录。联调发现“评估 case 缺少 access/safety context，导致受限拒答仍需 answer 探针补充验证”，已沉淀为 `openspec/changes/add-evaluation-access-context`。

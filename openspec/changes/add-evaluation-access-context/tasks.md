@@ -1,0 +1,3 @@
+- [ ] 1. 扩展评估数据集 case、bad case 和 replay 模型，持久化可选访问上下文
+- [ ] 2. 让评估执行器与 bad case replay 在 retrieval-generation 请求中透传访问上下文
+- [ ] 3. 更新一期种子数据和联调用例，把受限拒答场景纳入评估运行本身
