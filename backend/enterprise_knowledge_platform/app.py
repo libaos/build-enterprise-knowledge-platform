@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
+from .answer_service import RuleBasedAnswerComposer
 from .domain_registry import enabled_modules
 from .error_handling import register_exception_handlers
 from .ingestion_orchestrator import IngestionOrchestrator
@@ -21,6 +22,7 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
     app.state.ingestion_orchestrator = IngestionOrchestrator()
     app.state.retrieval_index = RetrievalIndexStore()
     app.state.retrieval_reranker = RetrievalReranker()
+    app.state.answer_composer = RuleBasedAnswerComposer()
     register_trace_middleware(app)
     register_exception_handlers(app)
 

@@ -236,7 +236,7 @@
 - 备注：Blocked by: BEKP-03-01, BEKP-04-01。
 
 ### BEKP-04-03 实现检索加生成模式
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 4 / backend
 - 工作内容：实现检索加生成模式，并保证生成结果建立在已检索证据之上。该 issue 不负责高级对话编排，只处理单次查询回答。
 - 结束的验收标准：WHEN 系统拥有足够证据支撑用户问题 → THEN 响应 MUST 包含答案文本、支撑引用、置信度信号和可支持回答标志； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:6-8; 问答服务中心 SHALL 通过统一服务契约支持只检索模式和检索加生成模式； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:25-26; WHEN 调用方切换模式 → THEN 系统 MUST 保持同一查询身份和证据 trace； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:28-30
