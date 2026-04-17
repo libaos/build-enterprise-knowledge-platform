@@ -327,7 +327,7 @@
 - 备注：开放问题：运维操作权限模型仍待细化。
 
 ### BEKP-06-01 定义评估与 bad case 持久化模型
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 6 / backend
 - 工作内容：定义评估数据集、评估运行记录、指标结果和 bad case 的持久化模型，明确 run、metric、case 的关系。该 issue 不实现具体评分逻辑。
 - 结束的验收标准：评估与质量中心 SHALL 支持重复执行评估而不是一次性跑分； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:3-4; WHEN 团队在能力变更后重新执行评估 → THEN 系统 MUST 把每次评估结果作为独立历史记录保存； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:6-8; 评估与质量中心 SHALL 持久化 bad case 并支持基于 bad case 的回归验证； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:21-22
