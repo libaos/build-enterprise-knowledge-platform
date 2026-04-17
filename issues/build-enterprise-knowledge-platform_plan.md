@@ -197,7 +197,7 @@
 - 备注：Blocked by: BEKP-01-04, BEKP-02-01。
 
 ### BEKP-03-05 接入强 rerank 并输出排序元数据
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 3 / backend
 - 工作内容：接入强 rerank 阶段，并输出可追踪的排序元数据与候选来源。该 issue 只定义 rerank 接口和审计元数据，不绑定最终模型厂商。
 - 结束的验收标准：检索引擎中心 SHALL 在召回后执行强 rerank； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:25-26; WHEN 系统召回多个候选结果 → THEN 系统 MUST 执行强于简单词重叠排序的 rerank 阶段； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:32-34; 分阶段 pipeline 有利于独立调优和 trace 分析； ref: openspec/changes/build-enterprise-knowledge-platform/design.md:60-64

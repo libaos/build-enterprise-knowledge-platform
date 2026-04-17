@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 
 from ...contracts import DomainCapability
 from ...retrieval_contracts import NormalizedQuery, RetrievalPipelineContract, build_retrieval_pipeline_contract
-from ...retrieval_contracts import RetrievedCandidateCollection
+from ...retrieval_contracts import RetrievedCandidateCollection, RerankedCandidateCollection
 from ...retrieval_index import (
     RetrievalIndexBuildRequest,
     RetrievalIndexNotFoundError,
@@ -12,10 +12,19 @@ from ...retrieval_index import (
 )
 from ...retrieval_normalization import RetrievalNormalizationRequest, normalize_query
 from ...retrieval_prefilter import RetrievalPrefilterRequest, RetrievalPrefilterResponse, apply_prefilters
+from ...retrieval_rerank import (
+    RetrievalRerankProviderUnavailableError,
+    RetrievalRerankRequest,
+    RetrievalReranker,
+)
 
 
 def _retrieval_index(request: Request) -> RetrievalIndexStore:
     return request.app.state.retrieval_index
+
+
+def _retrieval_reranker(request: Request) -> RetrievalReranker:
+    return request.app.state.retrieval_reranker
 
 
 def build_router() -> APIRouter:
@@ -95,5 +104,25 @@ def build_router() -> APIRouter:
         request: Request,
     ) -> RetrievedCandidateCollection:
         return _retrieval_index(request).recall(payload)
+
+    @router.post(
+        "/rerank",
+        response_model=RerankedCandidateCollection,
+        summary="Apply provider-isolated strong rerank while preserving candidate sources and fallback safety",
+    )
+    async def rerank_candidates(
+        payload: RetrievalRerankRequest,
+        request: Request,
+    ) -> RerankedCandidateCollection:
+        try:
+            return _retrieval_reranker(request).rerank(
+                payload,
+                content_lookup=_retrieval_index(request).candidate_content,
+            )
+        except RetrievalRerankProviderUnavailableError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc),
+            ) from exc
 
     return router

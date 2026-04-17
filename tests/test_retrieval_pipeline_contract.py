@@ -69,6 +69,23 @@ def test_stage_contracts_keep_trace_fields_and_safe_fallbacks_explicit() -> None
     recall_contract = next(stage for stage in stage_contracts if stage["stage"] == "recall")
     assert "fused candidate order" in rerank_contract["fallback_behavior"]
     assert "remaining enabled paths continue" in recall_contract["fallback_behavior"]
+    assert {"candidate_sources", "ranking_features", "rerank_reason"}.issubset(
+        set(rerank_contract["required_trace_fields"])
+    )
+
+
+def test_rerank_schema_exposes_provider_and_candidate_source_metadata() -> None:
+    client = TestClient(create_app())
+    result_schema = client.get("/api/v1/retrieval/contracts/pipeline").json()["result_schema"]
+    openapi = client.get("/openapi.json").json()
+    reranked_candidate_schema = result_schema["$defs"]["RerankedCandidate"]["properties"]
+    reranked_collection_ref = openapi["paths"]["/api/v1/retrieval/rerank"]["post"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"].split("/")[-1]
+    reranked_collection_schema = openapi["components"]["schemas"][reranked_collection_ref]["properties"]
+
+    assert {"candidate_sources", "ranking_features", "rerank_provider"}.issubset(
+        set(reranked_candidate_schema)
+    )
+    assert {"provider", "fallback_applied", "candidates"} == set(reranked_collection_schema)
 
 
 def test_retrieval_request_allows_disabling_rerank_or_restricting_to_one_recall_path() -> None:

@@ -204,6 +204,12 @@ class RetrievalIndexStore:
         )
         return RetrievedCandidateCollection(candidates=candidates[: payload.top_k])
 
+    def candidate_content(self, candidate_id: str) -> str | None:
+        unit = self.units.get(candidate_id)
+        if unit is None:
+            return None
+        return unit.content
+
     def _replace_units_for_level(
         self,
         *,

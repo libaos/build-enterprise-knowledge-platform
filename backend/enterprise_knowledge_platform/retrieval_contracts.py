@@ -142,6 +142,14 @@ class FusedCandidateCollection(BaseModel):
     candidates: list[FusedCandidate] = Field(default_factory=list)
 
 
+class RerankSourceRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    recall_strategy: RetrievalStrategy
+    candidate_locator: str = Field(min_length=1)
+    original_score: float
+
+
 class RerankedCandidate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -151,12 +159,17 @@ class RerankedCandidate(BaseModel):
     representative_unit_level: RetrievalUnitLevel
     rerank_score: float
     rerank_reason: str = Field(min_length=1)
+    candidate_sources: list[RerankSourceRecord] = Field(default_factory=list)
+    ranking_features: dict[str, float] = Field(default_factory=dict)
+    rerank_provider: str = Field(min_length=1)
     trace_id: str = Field(min_length=1)
 
 
 class RerankedCandidateCollection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    provider: str = Field(min_length=1)
+    fallback_applied: bool = False
     candidates: list[RerankedCandidate] = Field(default_factory=list)
 
 
@@ -244,7 +257,7 @@ def build_retrieval_pipeline_contract() -> RetrievalPipelineContract:
                 description="Apply strong rerank after fusion while preserving the filtered and fused evidence trail for downstream answer and evaluation use.",
                 input_schema=FusedCandidateCollection.model_json_schema(),
                 output_schema=RerankedCandidateCollection.model_json_schema(),
-                required_trace_fields=["trace_id", "rerank_score", "rerank_reason"],
+                required_trace_fields=["trace_id", "candidate_sources", "ranking_features", "rerank_score", "rerank_reason"],
                 fallback_behavior="If rerank is disabled, the fused candidate order remains the authoritative baseline result set.",
             ),
         ],
