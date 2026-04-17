@@ -145,6 +145,46 @@ def test_generation_falls_back_to_retrieval_only_when_composer_is_unavailable() 
     }
 
 
+def test_generation_fallback_preserves_safety_policy_refusals() -> None:
+    client = TestClient(create_app())
+    client.post(
+        "/api/v1/retrieval/indexes/build",
+        json=build_index_request(
+            source_key="kb/security/vpn-scope-fallback",
+            title="VPN Scope Fallback",
+            content="VPN access is requested through the security portal.",
+        ),
+    )
+    client.app.state.answer_composer = UnavailableComposer()
+
+    response = client.post(
+        "/api/v1/answer/retrieval-generation",
+        json={
+            "trace_id": "trace-generation-004",
+            "query": "vpn security portal approval",
+            "environment": "dev",
+            "enabled_unit_levels": ["document"],
+            "top_k": 1,
+            "rerank_provider": "rule_based",
+            "allow_rerank_fallback": True,
+            "allow_generation_fallback": True,
+            "safety_policy": {
+                "minimum_retrieval_confidence": 0.95,
+                "minimum_generation_confidence": 0.0,
+                "permitted_departments": [],
+                "permitted_classifications": [],
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mode"] == "retrieval_only"
+    assert body["answer_supported"] is False
+    assert body["refusal_reason"].startswith("Insufficient evidence")
+    assert body["citations"]
+
+
 def test_generation_refuses_when_no_evidence_is_available() -> None:
     client = TestClient(create_app())
 

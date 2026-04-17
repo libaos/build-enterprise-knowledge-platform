@@ -14,11 +14,29 @@ from .retrieval_index import RetrievalIndexStore, RetrievalRecallRequest
 from .settings import DeploymentEnvironment
 
 
-MIN_GENERATION_CONFIDENCE = 0.2
+DEFAULT_MIN_RETRIEVAL_CONFIDENCE = 0.15
+DEFAULT_MIN_GENERATION_CONFIDENCE = 0.2
 
 
 class AnswerComposerUnavailableError(RuntimeError):
     """Raised when the answer composition path cannot produce a generated answer."""
+
+
+class AnswerSafetyPolicy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    minimum_retrieval_confidence: float = Field(
+        default=DEFAULT_MIN_RETRIEVAL_CONFIDENCE,
+        ge=0.0,
+        le=1.0,
+    )
+    minimum_generation_confidence: float = Field(
+        default=DEFAULT_MIN_GENERATION_CONFIDENCE,
+        ge=0.0,
+        le=1.0,
+    )
+    permitted_departments: list[str] = Field(default_factory=list)
+    permitted_classifications: list[str] = Field(default_factory=list)
 
 
 class RetrievalOnlyAnswerRequest(BaseModel):
@@ -31,6 +49,7 @@ class RetrievalOnlyAnswerRequest(BaseModel):
         default_factory=lambda: list(RetrievalUnitLevel)
     )
     top_k: int = Field(default=5, ge=1, le=20)
+    safety_policy: AnswerSafetyPolicy = Field(default_factory=AnswerSafetyPolicy)
 
     @field_validator("enabled_unit_levels")
     @classmethod
@@ -95,6 +114,27 @@ def build_retrieval_only_answer(
     ]
 
     if citations:
+        refusal_reason = _evaluate_refusal(
+            retrieval_index=retrieval_index,
+            citations=citations,
+            top_confidence=max(candidate.score for candidate in recalled_candidates),
+            minimum_confidence=payload.safety_policy.minimum_retrieval_confidence,
+            permitted_departments=payload.safety_policy.permitted_departments,
+            permitted_classifications=payload.safety_policy.permitted_classifications,
+        )
+        if refusal_reason is not None:
+            return StructuredAnswerResponse(
+                mode=AnswerMode.RETRIEVAL_ONLY,
+                answer_supported=False,
+                confidence=max(candidate.score for candidate in recalled_candidates),
+                answer_text=None,
+                citations=_visible_citations(refusal_reason, citations),
+                refusal_reason=refusal_reason,
+                trace=AnswerTraceReference(
+                    trace_id=payload.trace_id,
+                    retrieval_trace_id=payload.trace_id,
+                ),
+            )
         return StructuredAnswerResponse(
             mode=AnswerMode.RETRIEVAL_ONLY,
             answer_supported=True,
@@ -178,14 +218,22 @@ def build_retrieval_generation_answer(
     ]
     top_confidence = reranked.candidates[0].rerank_score if reranked.candidates else 0.0
 
-    if top_confidence < MIN_GENERATION_CONFIDENCE:
+    refusal_reason = _evaluate_refusal(
+        retrieval_index=retrieval_index,
+        citations=citations,
+        top_confidence=top_confidence,
+        minimum_confidence=payload.safety_policy.minimum_generation_confidence,
+        permitted_departments=payload.safety_policy.permitted_departments,
+        permitted_classifications=payload.safety_policy.permitted_classifications,
+    )
+    if refusal_reason is not None:
         return StructuredAnswerResponse(
             mode=AnswerMode.RETRIEVAL_GENERATION,
             answer_supported=False,
             confidence=round(top_confidence, 6),
             answer_text=None,
-            citations=citations,
-            refusal_reason="Insufficient evidence is available to generate an answer.",
+            citations=_visible_citations(refusal_reason, citations),
+            refusal_reason=refusal_reason,
             trace=AnswerTraceReference(
                 trace_id=payload.trace_id,
                 retrieval_trace_id=payload.trace_id,
@@ -204,6 +252,7 @@ def build_retrieval_generation_answer(
                 environment=payload.environment,
                 enabled_unit_levels=payload.enabled_unit_levels,
                 top_k=payload.top_k,
+                safety_policy=payload.safety_policy,
             ),
             retrieval_index=retrieval_index,
         )
@@ -227,3 +276,69 @@ def _candidate_excerpt(content: str | None) -> str:
         return "No indexed excerpt available."
     normalized = " ".join(content.split())
     return normalized[:240]
+
+
+def _evaluate_refusal(
+    *,
+    retrieval_index: RetrievalIndexStore,
+    citations: list[AnswerCitation],
+    top_confidence: float,
+    minimum_confidence: float,
+    permitted_departments: list[str],
+    permitted_classifications: list[str],
+) -> str | None:
+    if top_confidence < minimum_confidence:
+        return "Insufficient evidence is available to answer reliably."
+    if _has_conflicting_evidence(citations):
+        return "Retrieved evidence is conflicting and cannot support a reliable answer."
+    if _is_out_of_scope(
+        retrieval_index=retrieval_index,
+        citations=citations,
+        permitted_departments=permitted_departments,
+        permitted_classifications=permitted_classifications,
+    ):
+        return "The retrieved evidence falls outside the authorized knowledge scope."
+    return None
+
+
+def _has_conflicting_evidence(citations: list[AnswerCitation]) -> bool:
+    normalized_excerpts = [citation.excerpt.lower() for citation in citations]
+    conflict_pairs = [
+        ("required", "not required"),
+        ("allowed", "not allowed"),
+        ("enabled", "disabled"),
+        ("must", "must not"),
+        ("can", "cannot"),
+    ]
+    for positive, negative in conflict_pairs:
+        if any(positive in excerpt for excerpt in normalized_excerpts) and any(
+            negative in excerpt for excerpt in normalized_excerpts
+        ):
+            return True
+    return False
+
+
+def _is_out_of_scope(
+    *,
+    retrieval_index: RetrievalIndexStore,
+    citations: list[AnswerCitation],
+    permitted_departments: list[str],
+    permitted_classifications: list[str],
+) -> bool:
+    if not permitted_departments and not permitted_classifications:
+        return False
+    for citation in citations:
+        document = retrieval_index.documents.get(citation.document_id)
+        if document is None:
+            continue
+        if permitted_departments and document.department not in permitted_departments:
+            return True
+        if permitted_classifications and document.classification not in permitted_classifications:
+            return True
+    return False
+
+
+def _visible_citations(refusal_reason: str, citations: list[AnswerCitation]) -> list[AnswerCitation]:
+    if "authorized knowledge scope" in refusal_reason:
+        return []
+    return citations

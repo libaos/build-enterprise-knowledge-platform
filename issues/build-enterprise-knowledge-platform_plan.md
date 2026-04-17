@@ -249,7 +249,7 @@
 - 备注：Blocked by: BEKP-03-01, BEKP-04-01。
 
 ### BEKP-04-04 实现拒答逻辑
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 4 / backend
 - 工作内容：实现证据不足、证据冲突和越权场景下的拒答逻辑，并把拒答原因写入统一答案信封。该 issue 不解决阈值最终标定，但要把阈值接口留出来。
 - 结束的验收标准：问答服务中心 SHALL 在证据不足、证据冲突或超出授权知识范围时拒绝生成答案； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:14-15; WHEN 检索到的证据不足以支撑可靠回答 → THEN 系统 MUST 返回拒答结果并且 MUST NOT 编造无依据内容； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:17-19; WHEN 用户问题超出当前授权知识范围或访问范围 → THEN 系统 MUST 明确指出无法基于授权证据回答； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:21-23
