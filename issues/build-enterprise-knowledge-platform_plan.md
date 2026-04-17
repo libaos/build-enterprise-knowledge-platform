@@ -210,7 +210,7 @@
 - 备注：Blocked by: BEKP-03-01。开放问题：强 rerank 的模型或厂商选择仍未定。
 
 ### BEKP-04-01 定义结构化答案信封
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 4 / backend
 - 工作内容：定义包含模式、可回答标志、置信度、citations、拒答原因和 trace 引用的统一答案响应结构。该 issue 只做契约与序列化边界，不实现全部回答策略。
 - 结束的验收标准：问答服务中心 SHALL 返回带 citations、置信度和可回答标志的结构化答案； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:3-4; WHEN 系统拥有足够证据支撑用户问题 → THEN 响应 MUST 包含答案文本、支撑引用、置信度信号和可支持回答标志； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:6-8; 问答服务中心 SHALL 通过统一服务契约支持只检索模式和检索加生成模式； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:25-26
