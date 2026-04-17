@@ -4,7 +4,7 @@ from collections import OrderedDict
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from .document_models import DocumentRecord, DocumentVersionRecord
+from .document_models import DocumentLifecycleStatus, DocumentRecord, DocumentVersionRecord
 from .ingestion_models import (
     canonical_source_id,
     DeduplicationStatus,
@@ -44,6 +44,14 @@ class IngestionSourceNotFoundError(KeyError):
 
 class IngestionSourceRegistrationError(ValueError):
     """Raised when a source registration conflicts with an existing workflow."""
+
+
+class IngestionDocumentNotFoundError(KeyError):
+    """Raised when a requested document record does not exist."""
+
+
+class IngestionDocumentVersionNotFoundError(KeyError):
+    """Raised when a requested document version record does not exist."""
 
 
 class IngestionOrchestrator:
@@ -181,6 +189,18 @@ class IngestionOrchestrator:
         except KeyError as exc:
             raise IngestionNotFoundError(job_id) from exc
 
+    def get_document(self, document_id: str) -> DocumentRecord:
+        try:
+            return self.documents[document_id]
+        except KeyError as exc:
+            raise IngestionDocumentNotFoundError(document_id) from exc
+
+    def get_document_version(self, document_version_id: str) -> DocumentVersionRecord:
+        try:
+            return self.document_versions[document_version_id]
+        except KeyError as exc:
+            raise IngestionDocumentVersionNotFoundError(document_version_id) from exc
+
     def start_job(self, job_id: str) -> IngestionJobRecord:
         job = self.get_job(job_id)
         return self._transition(job, IngestionJobStatus.RUNNING, started_at=datetime.now(tz=UTC))
@@ -234,6 +254,68 @@ class IngestionOrchestrator:
         )
         self.jobs[retry_job.job_id] = retry_job
         return retry_job
+
+    def reingest_document(self, document_id: str) -> IngestionJobRecord:
+        previous_job = next(
+            (job for job in reversed(self.jobs.values()) if job.document_id == document_id),
+            None,
+        )
+        if previous_job is None:
+            raise IngestionDocumentNotFoundError(document_id)
+        return self._enqueue_reingest_job(previous_job)
+
+    def reingest_source(self, source_id: str) -> list[IngestionJobRecord]:
+        if source_id not in self.sources:
+            raise IngestionSourceNotFoundError(source_id)
+        latest_jobs_by_document: "OrderedDict[str, IngestionJobRecord]" = OrderedDict()
+        for job in self.jobs.values():
+            if job.source_id == source_id:
+                latest_jobs_by_document[job.document_id] = job
+        if not latest_jobs_by_document:
+            raise IngestionSourceNotFoundError(source_id)
+        return [
+            self._enqueue_reingest_job(job)
+            for job in latest_jobs_by_document.values()
+        ]
+
+    def offline_document(self, document_id: str) -> DocumentRecord:
+        document = self.get_document(document_id)
+        updated_document = document.model_copy(
+            update={
+                "current_version_id": None,
+                "lifecycle_status": DocumentLifecycleStatus.RETIRED,
+            }
+        )
+        self.documents[document_id] = updated_document
+        return updated_document
+
+    def rollback_document_version(
+        self,
+        *,
+        document_id: str,
+        document_version_id: str,
+    ) -> DocumentRecord:
+        document = self.get_document(document_id)
+        version = self.get_document_version(document_version_id)
+        if version.document_id != document_id:
+            raise IngestionDocumentVersionNotFoundError(document_version_id)
+        updated_document = document.model_copy(
+            update={
+                "current_version_id": document_version_id,
+                "lifecycle_status": version.lifecycle_status,
+            }
+        )
+        self.documents[document_id] = updated_document
+        return updated_document
+
+    def latest_environment_for_document(self, document_id: str):
+        latest_job = next(
+            (job for job in reversed(self.jobs.values()) if job.document_id == document_id),
+            None,
+        )
+        if latest_job is None:
+            raise IngestionDocumentNotFoundError(document_id)
+        return latest_job.environment
 
     def _enqueue_version_payload(self, payload: IngestionVersionPayload) -> IngestionJobRecord:
         source = self._resolve_source_record(payload)
@@ -367,6 +449,35 @@ class IngestionOrchestrator:
         )
         self.documents[document_id] = document.model_copy(
             update={
-                "current_version_id": None if current_version is None else current_version.document_version_id
+                "current_version_id": None if current_version is None else current_version.document_version_id,
+                "lifecycle_status": (
+                    DocumentLifecycleStatus.RETIRED
+                    if current_version is None
+                    else current_version.lifecycle_status
+                ),
             }
         )
+
+    def _enqueue_reingest_job(self, previous_job: IngestionJobRecord) -> IngestionJobRecord:
+        source = self.sources.get(previous_job.source_id)
+        if source is None:
+            raise IngestionSourceNotFoundError(previous_job.source_id)
+        document = self.get_document(previous_job.document_id)
+        version = self.get_document_version(previous_job.document_version_id)
+        document_source_key = None if document.source_key == source.source_key else document.source_key
+        payload = IngestionVersionPayload(
+            environment=previous_job.environment,
+            source_type=source.source_type,
+            source_key=source.source_key,
+            document_source_key=document_source_key,
+            workflow_kind=previous_job.workflow_kind,
+            title=document.title,
+            version_label=version.version_label,
+            effective_at=version.effective_at,
+            expires_at=version.expires_at,
+            owner=version.owner,
+            department=version.department,
+            classification=version.classification,
+            lifecycle_status=version.lifecycle_status,
+        )
+        return self._enqueue_version_payload(payload)

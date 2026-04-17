@@ -301,7 +301,7 @@
 - 备注：Blocked by: BEKP-01-03, BEKP-06-01。
 
 ### BEKP-05-03 实现人工运维操作 API
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 5 / backend
 - 工作内容：实现重建索引、重新摄取、下线文档和版本回滚等人工操作 API，并保留完整审计记录。该 issue 不实现最终前端界面，只提供安全可追踪的后端控制面。
 - 结束的验收标准：管理与运维中心 SHALL 支持手工重建索引、重新摄取、下线文档和回滚文档版本； ref: openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:25-26; WHEN 运维人员触发某个文档或数据源的重新摄取 → THEN 系统 MUST 创建新的可追踪操作记录而不是直接覆盖历史任务； ref: openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:28-30; WHEN 运维人员选择回滚到较早的文档版本 → THEN 系统 MUST 将目标版本切换为当前有效版本并保留可审计的回滚记录； ref: openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:32-34

@@ -123,10 +123,12 @@ class RetrievalIndexStore:
         self.document_versions: dict[str, DocumentVersionRecord] = {}
         self.units: "OrderedDict[str, IndexedRetrievalUnit]" = OrderedDict()
         self.units_by_version_level: dict[tuple[str, RetrievalUnitLevel], list[str]] = {}
+        self.build_requests: dict[str, RetrievalIndexBuildRequest] = {}
 
     def build(self, payload: RetrievalIndexBuildRequest) -> RetrievalIndexVersionStatus:
         self.documents[payload.document.document_id] = payload.document
         self.document_versions[payload.version.document_version_id] = payload.version
+        self.build_requests[payload.version.document_version_id] = payload.model_copy(deep=True)
 
         for level in payload.target_levels:
             rebuilt_units = self._build_units_for_level(payload=payload, level=level)
@@ -178,6 +180,33 @@ class RetrievalIndexStore:
                 )
             ]
         return [self.get_version_status(document_version_id) for document_version_id in document_version_ids]
+
+    def rebuild(
+        self,
+        *,
+        document_version_id: str,
+        target_levels: list[RetrievalUnitLevel],
+    ) -> RetrievalIndexVersionStatus:
+        build_request = self.build_requests.get(document_version_id)
+        if build_request is None:
+            raise RetrievalIndexNotFoundError(document_version_id)
+        return self.build(
+            build_request.model_copy(
+                update={"target_levels": target_levels},
+                deep=True,
+            )
+        )
+
+    def environment_for_version(self, document_version_id: str) -> DeploymentEnvironment:
+        build_request = self.build_requests.get(document_version_id)
+        if build_request is not None:
+            return build_request.environment
+        for level in RetrievalUnitLevel:
+            for unit_id in self.units_by_version_level.get((document_version_id, level), []):
+                unit = self.units.get(unit_id)
+                if unit is not None:
+                    return unit.environment
+        raise RetrievalIndexNotFoundError(document_version_id)
 
     def recall(self, payload: RetrievalRecallRequest) -> RetrievedCandidateCollection:
         query_terms = _tokenize(payload.query)

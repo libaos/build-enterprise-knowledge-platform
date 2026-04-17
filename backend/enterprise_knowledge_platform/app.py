@@ -6,6 +6,7 @@ from .answer_service import RuleBasedAnswerComposer
 from .domain_registry import enabled_modules
 from .error_handling import register_exception_handlers
 from .ingestion_orchestrator import IngestionOrchestrator
+from .operations_service import OperationsService
 from .retrieval_index import RetrievalIndexStore
 from .retrieval_rerank import RetrievalReranker
 from .settings import AppSettings
@@ -23,6 +24,10 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
     app.state.retrieval_index = RetrievalIndexStore()
     app.state.retrieval_reranker = RetrievalReranker()
     app.state.answer_composer = RuleBasedAnswerComposer()
+    app.state.operations_service = OperationsService(
+        ingestion_orchestrator=app.state.ingestion_orchestrator,
+        retrieval_index=app.state.retrieval_index,
+    )
     register_trace_middleware(app)
     register_exception_handlers(app)
 

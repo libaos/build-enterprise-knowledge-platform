@@ -1,11 +1,20 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request, status
 
 from ...contracts import DomainCapability
+from ...ingestion_orchestrator import (
+    IngestionDocumentNotFoundError,
+    IngestionDocumentVersionNotFoundError,
+    IngestionOrchestrator,
+    IngestionSourceNotFoundError,
+)
 from ...ingestion_models import IngestionJobStatus
-from ...ingestion_orchestrator import IngestionOrchestrator
 from ...operations_models import (
+    OperationsAuditCollection,
+    OperationsDocumentControlPayload,
+    OperationsDocumentControlResponse,
+    OperationsDocumentRollbackPayload,
     OperationsCollectionInventory,
     OperationsCollectionInventoryItem,
     OperationsDocumentInventory,
@@ -14,9 +23,15 @@ from ...operations_models import (
     OperationsFailedJobInventoryItem,
     OperationsFailureRecoveryContext,
     OperationsIndexInventory,
+    OperationsIndexRebuildRequest,
+    OperationsIndexRebuildResponse,
     OperationsJobInventory,
+    OperationsReingestRequest,
+    OperationsReingestResponse,
 )
+from ...operations_service import OperationsService
 from ...retrieval_index import RetrievalIndexStore
+from ...retrieval_index import RetrievalIndexNotFoundError
 from ...settings import DeploymentEnvironment
 
 
@@ -26,6 +41,10 @@ def _ingestion_orchestrator(request: Request) -> IngestionOrchestrator:
 
 def _retrieval_index(request: Request) -> RetrievalIndexStore:
     return request.app.state.retrieval_index
+
+
+def _operations_service(request: Request) -> OperationsService:
+    return request.app.state.operations_service
 
 
 def build_router() -> APIRouter:
@@ -155,5 +174,100 @@ def build_router() -> APIRouter:
         return OperationsIndexInventory(
             indexes=_retrieval_index(request).list_version_statuses(environment=environment)
         )
+
+    @router.get(
+        "/audits",
+        response_model=OperationsAuditCollection,
+        summary="List persisted audit records for manual operations",
+    )
+    async def list_audits(
+        request: Request,
+        environment: DeploymentEnvironment | None = None,
+    ) -> OperationsAuditCollection:
+        return _operations_service(request).list_audits(
+            environment=None if environment is None else environment.value
+        )
+
+    @router.post(
+        "/reingest",
+        response_model=OperationsReingestResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+        summary="Reingest a document or source without overwriting historical jobs",
+    )
+    async def reingest(
+        payload: OperationsReingestRequest,
+        request: Request,
+    ) -> OperationsReingestResponse:
+        try:
+            operation, jobs = _operations_service(request).reingest(
+                requested_by=payload.requested_by,
+                document_id=payload.document_id,
+                source_id=payload.source_id,
+                note=payload.note,
+            )
+        except (IngestionDocumentNotFoundError, IngestionSourceNotFoundError) as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        return OperationsReingestResponse(operation=operation, jobs=jobs)
+
+    @router.post(
+        "/indexes/rebuild",
+        response_model=OperationsIndexRebuildResponse,
+        summary="Rebuild retrieval indexes for a document version and keep an audit record",
+    )
+    async def rebuild_index(
+        payload: OperationsIndexRebuildRequest,
+        request: Request,
+    ) -> OperationsIndexRebuildResponse:
+        try:
+            operation, index_status = _operations_service(request).rebuild_index(
+                requested_by=payload.requested_by,
+                document_version_id=payload.document_version_id,
+                target_levels=payload.target_levels,
+                note=payload.note,
+            )
+        except RetrievalIndexNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        return OperationsIndexRebuildResponse(operation=operation, index_status=index_status)
+
+    @router.post(
+        "/documents/{document_id}/offline",
+        response_model=OperationsDocumentControlResponse,
+        summary="Take a document offline while preserving its version history",
+    )
+    async def offline_document(
+        document_id: str,
+        payload: OperationsDocumentControlPayload,
+        request: Request,
+    ) -> OperationsDocumentControlResponse:
+        try:
+            operation, document = _operations_service(request).offline_document(
+                requested_by=payload.requested_by,
+                document_id=document_id,
+                note=payload.note,
+            )
+        except IngestionDocumentNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        return OperationsDocumentControlResponse(operation=operation, document=document)
+
+    @router.post(
+        "/documents/{document_id}/rollback",
+        response_model=OperationsDocumentControlResponse,
+        summary="Rollback a document to a previous version without deleting history",
+    )
+    async def rollback_document(
+        document_id: str,
+        payload: OperationsDocumentRollbackPayload,
+        request: Request,
+    ) -> OperationsDocumentControlResponse:
+        try:
+            operation, document = _operations_service(request).rollback_document_version(
+                requested_by=payload.requested_by,
+                document_id=document_id,
+                document_version_id=payload.target_document_version_id,
+                note=payload.note,
+            )
+        except (IngestionDocumentNotFoundError, IngestionDocumentVersionNotFoundError) as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        return OperationsDocumentControlResponse(operation=operation, document=document)
 
     return router

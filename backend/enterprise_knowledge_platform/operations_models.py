@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+from datetime import datetime
+from enum import StrEnum
+
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic import model_validator
 
 from .document_models import DocumentRecord, DocumentVersionRecord
 from .ingestion_models import IngestionJobRecord, RegisteredSourceDetail
 from .retrieval_index import RetrievalIndexVersionStatus
+from .retrieval_contracts import RetrievalUnitLevel
 
 
 class OperationsCollectionInventoryItem(BaseModel):
@@ -67,3 +72,94 @@ class OperationsIndexInventory(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     indexes: list[RetrievalIndexVersionStatus] = Field(default_factory=list)
+
+
+class OperationsAuditAction(StrEnum):
+    REBUILD_INDEX = "rebuild_index"
+    REINGEST = "reingest"
+    OFFLINE_DOCUMENT = "offline_document"
+    ROLLBACK_DOCUMENT_VERSION = "rollback_document_version"
+
+
+class OperationsAuditStatus(StrEnum):
+    SUCCEEDED = "succeeded"
+
+
+class OperationsAuditRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation_id: str = Field(min_length=1)
+    action: OperationsAuditAction
+    status: OperationsAuditStatus
+    environment: str = Field(min_length=1)
+    requested_by: str = Field(min_length=1)
+    requested_at: datetime
+    target_source_id: str | None = None
+    target_document_id: str | None = None
+    target_document_version_id: str | None = None
+    note: str | None = None
+    created_job_ids: list[str] = Field(default_factory=list)
+
+
+class OperationsAuditCollection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    records: list[OperationsAuditRecord] = Field(default_factory=list)
+
+
+class OperationsReingestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    requested_by: str = Field(min_length=1)
+    document_id: str | None = None
+    source_id: str | None = None
+    note: str | None = None
+
+    @model_validator(mode="after")
+    def validate_scope(self) -> "OperationsReingestRequest":
+        if bool(self.document_id) == bool(self.source_id):
+            raise ValueError("Reingest requests must target exactly one of document_id or source_id.")
+        return self
+
+
+class OperationsReingestResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation: OperationsAuditRecord
+    jobs: list[IngestionJobRecord] = Field(default_factory=list)
+
+
+class OperationsIndexRebuildRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    requested_by: str = Field(min_length=1)
+    document_version_id: str = Field(min_length=1)
+    target_levels: list[RetrievalUnitLevel] = Field(
+        default_factory=lambda: list(RetrievalUnitLevel)
+    )
+    note: str | None = None
+
+
+class OperationsIndexRebuildResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation: OperationsAuditRecord
+    index_status: RetrievalIndexVersionStatus
+
+
+class OperationsDocumentControlPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    requested_by: str = Field(min_length=1)
+    note: str | None = None
+
+
+class OperationsDocumentRollbackPayload(OperationsDocumentControlPayload):
+    target_document_version_id: str = Field(min_length=1)
+
+
+class OperationsDocumentControlResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation: OperationsAuditRecord
+    document: DocumentRecord
