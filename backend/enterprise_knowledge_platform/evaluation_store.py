@@ -166,6 +166,20 @@ class EvaluationStore:
         except KeyError as exc:
             raise EvaluationDatasetCaseNotFoundError(dataset_case_id) from exc
 
+    def list_dataset_cases(
+        self,
+        *,
+        dataset_id: str | None = None,
+    ) -> list[EvaluationDatasetCaseRecord]:
+        dataset_cases = list(self.dataset_cases.values())
+        if dataset_id is not None:
+            dataset_cases = [
+                dataset_case
+                for dataset_case in dataset_cases
+                if dataset_case.dataset_id == dataset_id
+            ]
+        return dataset_cases
+
     def get_run(self, run_id: str) -> EvaluationRunRecord:
         try:
             return self.runs[run_id]

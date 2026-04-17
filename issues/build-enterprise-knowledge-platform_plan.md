@@ -340,7 +340,7 @@
 - 备注：开放问题：评估数据和 trace 使用哪类存储引擎仍待确定。
 
 ### BEKP-06-02 实现核心质量指标执行器
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 6 / backend
 - 工作内容：实现 Recall@K、MRR、nDCG、命中率、拒答率和引用正确率的评估执行器，并输出运行结果摘要。该 issue 不负责 bad case 回放。
 - 结束的验收标准：评估与质量中心 SHALL 至少计算 Recall@K、MRR、nDCG、命中率、拒答率和引用正确率； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:10-11; WHEN 一次评估运行完成针对检索质量的测试用例 → THEN 结果 MUST 包含 Recall@K、MRR、nDCG 和命中率； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:13-15; WHEN 一次评估运行完成针对回答生成质量的测试用例 → THEN 结果 MUST 包含拒答率、引用正确率和回答结果摘要； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:17-19
