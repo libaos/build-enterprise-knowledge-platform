@@ -54,7 +54,7 @@
 - 备注：开放问题：主数据、索引、trace、评估数据的存储引擎尚未确定，但配置模型必须保持 provider-agnostic。
 
 ### BEKP-01-03 统一 API 错误信封与 trace 透传
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 1 / backend
 - 工作内容：定义统一的 API 错误信封、错误码和 trace 标识透传机制，覆盖校验失败、依赖异常、鉴权失败和内部错误。该 issue 只建立契约与中间件，不实现每个业务错误细节。
 - 结束的验收标准：WHEN 任意后端接口因校验失败、依赖异常、鉴权失败或内部错误而返回失败 → THEN 响应 MUST 使用统一的机器可读错误结构并包含错误码、错误信息和 trace 标识； ref: openspec/changes/build-enterprise-knowledge-platform/specs/platform-foundation/spec.md:10-12; WHEN 某次摄取生成的内容后续参与查询或评估 → THEN 运维人员 MUST 能通过共享 trace 标识把这些流程串联起来； ref: openspec/changes/build-enterprise-knowledge-platform/specs/platform-foundation/spec.md:32-34

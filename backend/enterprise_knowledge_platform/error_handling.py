@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from http import HTTPStatus
+from enum import StrEnum
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -18,6 +19,33 @@ class ApiErrorEnvelope(BaseModel):
     error: ApiErrorBody
 
 
+class ErrorCode(StrEnum):
+    AUTHENTICATION_ERROR = "authentication_error"
+    DEPENDENCY_ERROR = "dependency_error"
+    HTTP_ERROR = "http_error"
+    INTERNAL_ERROR = "internal_error"
+    VALIDATION_ERROR = "validation_error"
+
+
+class PlatformError(Exception):
+    code = ErrorCode.INTERNAL_ERROR
+    status_code = HTTPStatus.INTERNAL_SERVER_ERROR
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
+
+
+class AuthenticationFailure(PlatformError):
+    code = ErrorCode.AUTHENTICATION_ERROR
+    status_code = HTTPStatus.UNAUTHORIZED
+
+
+class DependencyFailure(PlatformError):
+    code = ErrorCode.DEPENDENCY_ERROR
+    status_code = HTTPStatus.SERVICE_UNAVAILABLE
+
+
 def _trace_id_from_request(request: Request) -> str:
     return getattr(request.state, "trace_id", "missing-trace-id")
 
@@ -30,11 +58,20 @@ def _error_response(*, status_code: int, code: str, message: str, trace_id: str)
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    @app.exception_handler(PlatformError)
+    async def handle_platform_error(request: Request, exc: PlatformError) -> JSONResponse:
+        return _error_response(
+            status_code=exc.status_code,
+            code=exc.code,
+            message=exc.message,
+            trace_id=_trace_id_from_request(request),
+        )
+
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         return _error_response(
             status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
-            code="validation_error",
+            code=ErrorCode.VALIDATION_ERROR,
             message=str(exc),
             trace_id=_trace_id_from_request(request),
         )
@@ -42,9 +79,12 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(HTTPException)
     async def handle_http_exception(request: Request, exc: HTTPException) -> JSONResponse:
         detail = exc.detail if isinstance(exc.detail, str) else "Request failed."
+        code = ErrorCode.HTTP_ERROR
+        if exc.status_code in {HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN}:
+            code = ErrorCode.AUTHENTICATION_ERROR
         return _error_response(
             status_code=exc.status_code,
-            code="http_error",
+            code=code,
             message=detail,
             trace_id=_trace_id_from_request(request),
         )
@@ -53,7 +93,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def handle_unexpected_exception(request: Request, _: Exception) -> JSONResponse:
         return _error_response(
             status_code=HTTPStatus.INTERNAL_SERVER_ERROR,
-            code="internal_error",
+            code=ErrorCode.INTERNAL_ERROR,
             message="An unexpected platform error occurred.",
             trace_id=_trace_id_from_request(request),
         )

@@ -2,7 +2,7 @@
 
 - [x] 1.1 创建 FastAPI 应用骨架，并按 ingestion、retrieval、answer、operations、evaluation 划分领域模块
 - [x] 1.2 建立开发、测试、生产环境隔离的统一配置模型
-- [ ] 1.3 定义统一的 API 错误信封和 trace 标识透传机制
+- [x] 1.3 定义统一的 API 错误信封和 trace 标识透传机制
 - [ ] 1.4 定义文档、文档版本、owner、部门、密级和生命周期状态的共享核心模型
 
 ## 2. 知识接入中心
