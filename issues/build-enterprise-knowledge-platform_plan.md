@@ -145,7 +145,7 @@
 - 备注：Blocked by: BEKP-02-01, BEKP-02-02。该任务直接影响 3.3、4.4 的正确性。
 
 ### BEKP-03-01 定义分阶段检索 pipeline 契约
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 3 / backend
 - 工作内容：定义包含查询标准化、策略过滤、多路召回、结果融合和强 rerank 的检索 pipeline 契约，并明确每个阶段输入输出。该 issue 只做契约与边界，不绑定具体搜索厂商。
 - 结束的验收标准：检索引擎中心 SHALL 在召回前支持 query rewrite、同义词扩展、缩写展开和错别字纠正； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:14-15; 检索引擎中心 SHALL 支持 section 级、chunk 级和 document 级召回，并在召回后执行强 rerank； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:25-26; 检索引擎中心 SHALL 在检索前按部门、文档类型、版本、时间有效性和权限范围执行前置过滤； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:36-37
