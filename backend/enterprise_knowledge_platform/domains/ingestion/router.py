@@ -5,6 +5,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...contracts import DomainCapability
 from ...document_models import DocumentVersionRecord
+from ...ingestion_contracts import (
+    IngestionStandardizationContract,
+    build_ingestion_standardization_contract,
+)
 from ...ingestion_models import DeduplicationStatus, IngestionJobRecord, IngestionVersionPayload
 from ...ingestion_orchestrator import (
     IngestionNotFoundError,
@@ -95,6 +99,14 @@ def build_router() -> APIRouter:
             domain="ingestion",
             summary="Unified ingestion capability entrypoint for source registration and job orchestration.",
         )
+
+    @router.get(
+        "/contracts/standardization",
+        response_model=IngestionStandardizationContract,
+        summary="Describe the supported ingestion source contract",
+    )
+    async def get_standardization_contract() -> IngestionStandardizationContract:
+        return build_ingestion_standardization_contract()
 
     @router.post(
         "/jobs/manual-upload",

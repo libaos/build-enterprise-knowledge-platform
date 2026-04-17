@@ -24,6 +24,7 @@ class ErrorCode(StrEnum):
     DEPENDENCY_ERROR = "dependency_error"
     HTTP_ERROR = "http_error"
     INTERNAL_ERROR = "internal_error"
+    UNSUPPORTED_SOURCE = "unsupported-source"
     VALIDATION_ERROR = "validation_error"
 
 
@@ -69,10 +70,16 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = exc.errors()
+        error_code = ErrorCode.VALIDATION_ERROR
+        message = str(exc)
+        if len(errors) == 1 and errors[0].get("type") == "unsupported_source":
+            error_code = ErrorCode.UNSUPPORTED_SOURCE
+            message = errors[0]["msg"]
         return _error_response(
             status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
-            code=ErrorCode.VALIDATION_ERROR,
-            message=str(exc),
+            code=error_code,
+            message=message,
             trace_id=_trace_id_from_request(request),
         )
 

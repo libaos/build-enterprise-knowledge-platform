@@ -5,7 +5,7 @@ from enum import StrEnum
 from hashlib import sha256
 from typing import Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .document_models import (
     DOCUMENT_ID_PATTERN,
@@ -17,6 +17,7 @@ from .document_models import (
     canonical_document_id,
     canonical_document_version_id,
 )
+from .ingestion_contracts import SupportedSourceType, coerce_supported_source_type
 from .settings import DeploymentEnvironment
 
 
@@ -61,10 +62,15 @@ class SourceRecord(BaseModel):
 
     source_id: str = Field(pattern=SOURCE_ID_PATTERN)
     environment: DeploymentEnvironment
-    source_type: str = Field(min_length=1)
+    source_type: SupportedSourceType
     source_key: str = Field(min_length=1)
     workflow_kind: IngestionWorkflowKind
     registration_status: SourceRegistrationStatus
+
+    @field_validator("source_type", mode="before")
+    @classmethod
+    def validate_source_type(cls, value: SupportedSourceType | str) -> SupportedSourceType:
+        return coerce_supported_source_type(value)
 
 
 class RegisteredSourceDetail(BaseModel):
@@ -79,26 +85,36 @@ class DirectorySourceRegistrationPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     environment: DeploymentEnvironment
-    source_type: str = Field(min_length=1)
+    source_type: SupportedSourceType
     source_key: str = Field(min_length=1)
     sync_cursor: str | None = Field(default=None, min_length=1)
+
+    @field_validator("source_type", mode="before")
+    @classmethod
+    def validate_source_type(cls, value: SupportedSourceType | str) -> SupportedSourceType:
+        return coerce_supported_source_type(value)
 
 
 class ScheduledSourceRegistrationPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     environment: DeploymentEnvironment
-    source_type: str = Field(min_length=1)
+    source_type: SupportedSourceType
     source_key: str = Field(min_length=1)
     schedule: str = Field(min_length=1)
     sync_cursor: str | None = Field(default=None, min_length=1)
+
+    @field_validator("source_type", mode="before")
+    @classmethod
+    def validate_source_type(cls, value: SupportedSourceType | str) -> SupportedSourceType:
+        return coerce_supported_source_type(value)
 
 
 class IngestionVersionPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     environment: DeploymentEnvironment
-    source_type: str = Field(min_length=1)
+    source_type: SupportedSourceType
     source_key: str = Field(min_length=1)
     document_source_key: str | None = Field(default=None, min_length=1)
     workflow_kind: IngestionWorkflowKind
@@ -110,6 +126,11 @@ class IngestionVersionPayload(BaseModel):
     department: str = Field(min_length=1)
     classification: str = Field(min_length=1)
     lifecycle_status: DocumentLifecycleStatus
+
+    @field_validator("source_type", mode="before")
+    @classmethod
+    def validate_source_type(cls, value: SupportedSourceType | str) -> SupportedSourceType:
+        return coerce_supported_source_type(value)
 
     def source_id(self) -> str:
         return canonical_source_id(

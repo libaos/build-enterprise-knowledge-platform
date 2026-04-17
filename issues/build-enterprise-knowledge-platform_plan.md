@@ -119,7 +119,7 @@
 - 备注：Blocked by: BEKP-02-01, BEKP-02-02。开放问题：内部 Wiki 连接器认证方式仍待澄清。
 
 ### BEKP-02-04 定义统一标准化接入契约
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 2 / backend
 - 工作内容：为 PDF、Word、Markdown、HTML、FAQ 表和内部 Wiki 定义统一标准化接入契约，包括支持范围、标准化输出和 unsupported-source 错误。该 issue 只做契约，不锁定具体解析器厂商。
 - 结束的验收标准：知识接入中心 SHALL 支持 PDF、Word、Markdown、HTML、FAQ 表和内部 Wiki 作为正式输入源； ref: openspec/changes/build-enterprise-knowledge-platform/specs/knowledge-ingestion-hub/spec.md:3-4; WHEN 运维人员提交超出支持范围的输入源类型 → THEN 系统 MUST 返回明确的 unsupported-source 错误； ref: openspec/changes/build-enterprise-knowledge-platform/specs/knowledge-ingestion-hub/spec.md:10-12; WHEN 新文档版本被提交进入摄取流程 → THEN 系统 MUST 要求提供生命周期和归属元数据； ref: openspec/changes/build-enterprise-knowledge-platform/specs/knowledge-ingestion-hub/spec.md:28-30
