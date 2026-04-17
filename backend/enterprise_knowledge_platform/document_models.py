@@ -100,3 +100,21 @@ class DocumentVersionRecord(BaseModel):
             document_id=self.document_id,
             document_version_id=self.document_version_id,
         )
+
+    def deduplication_key(self) -> tuple[str, str, datetime, datetime | None, DocumentLifecycleStatus]:
+        return (
+            self.document_id,
+            self.version_label,
+            self.effective_at,
+            self.expires_at,
+            self.lifecycle_status,
+        )
+
+    def is_active_at(self, as_of: datetime) -> bool:
+        if self.lifecycle_status != DocumentLifecycleStatus.ACTIVE:
+            return False
+        if self.effective_at > as_of:
+            return False
+        if self.expires_at and self.expires_at <= as_of:
+            return False
+        return True

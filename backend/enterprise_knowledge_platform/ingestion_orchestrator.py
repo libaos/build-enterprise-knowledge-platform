@@ -52,9 +52,18 @@ class IngestionOrchestrator:
             workflow_kind=payload.workflow_kind,
             registration_status=SourceRegistrationStatus.ACTIVE,
         )
-        document = payload.as_document_record()
+        base_document = payload.as_document_record()
         document_version = payload.as_document_version_record()
+        document = self.documents.get(
+            base_document.document_id,
+            base_document.model_copy(update={"current_version_id": None}),
+        )
         now = datetime.now(tz=UTC)
+        deduplication_status = (
+            DeduplicationStatus.DUPLICATE
+            if self._is_duplicate_version(document_version)
+            else DeduplicationStatus.UNIQUE
+        )
         job = IngestionJobRecord(
             job_id=self._new_job_id(),
             source_id=source.source_id,
@@ -64,16 +73,36 @@ class IngestionOrchestrator:
             workflow_kind=payload.workflow_kind,
             status=IngestionJobStatus.QUEUED,
             retry_count=0,
+            deduplication_status=deduplication_status,
             accepted_at=now,
         )
         self.sources[source.source_id] = source
         self.documents[document.document_id] = document
-        self.document_versions[document_version.document_version_id] = document_version
+        if deduplication_status == DeduplicationStatus.UNIQUE:
+            self.document_versions[document_version.document_version_id] = document_version
         self.jobs[job.job_id] = job
         return job
 
     def list_jobs(self) -> list[IngestionJobRecord]:
         return list(self.jobs.values())
+
+    def list_active_versions(self, *, as_of: datetime | None = None) -> list[DocumentVersionRecord]:
+        comparison_time = as_of or datetime.now(tz=UTC)
+        active_versions: dict[str, DocumentVersionRecord] = {}
+        succeeded_version_ids = {
+            job.document_version_id
+            for job in self.jobs.values()
+            if job.status == IngestionJobStatus.SUCCEEDED
+        }
+        for version in self.document_versions.values():
+            if version.document_version_id not in succeeded_version_ids:
+                continue
+            if not version.is_active_at(comparison_time):
+                continue
+            current = active_versions.get(version.document_id)
+            if current is None or version.effective_at > current.effective_at:
+                active_versions[version.document_id] = version
+        return list(active_versions.values())
 
     def get_job(self, job_id: str) -> IngestionJobRecord:
         try:
@@ -139,6 +168,7 @@ class IngestionOrchestrator:
         self._validate_transition(job.status, next_status)
         updated_job = job.model_copy(update={"status": next_status, **updates})
         self.jobs[job.job_id] = updated_job
+        self._refresh_current_document_version(updated_job.document_id)
         return updated_job
 
     @staticmethod
@@ -151,3 +181,24 @@ class IngestionOrchestrator:
     @staticmethod
     def _new_job_id() -> str:
         return f"job_{uuid4().hex[:16]}"
+
+    def _is_duplicate_version(self, version: DocumentVersionRecord) -> bool:
+        return any(
+            existing_version.deduplication_key() == version.deduplication_key()
+            for existing_version in self.document_versions.values()
+        )
+
+    def _refresh_current_document_version(self, document_id: str) -> None:
+        document = self.documents.get(document_id)
+        if document is None:
+            return
+        active_versions = self.list_active_versions()
+        current_version = next(
+            (version for version in active_versions if version.document_id == document_id),
+            None,
+        )
+        self.documents[document_id] = document.model_copy(
+            update={
+                "current_version_id": None if current_version is None else current_version.document_version_id
+            }
+        )

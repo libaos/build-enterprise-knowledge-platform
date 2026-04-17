@@ -81,6 +81,41 @@ def test_document_record_and_version_reference_share_the_same_identifiers() -> N
     assert reference.document_version_id == version.document_version_id
 
 
+def test_document_version_activation_is_based_on_time_and_lifecycle() -> None:
+    document_id = canonical_document_id(source_type="markdown", source_key="policies/code-of-conduct")
+    now = datetime(2026, 4, 17, 10, 0, tzinfo=UTC)
+    active_version = DocumentVersionRecord(
+        document_id=document_id,
+        document_version_id=canonical_document_version_id(document_id=document_id, version_label="v2"),
+        version_label="v2",
+        effective_at=datetime(2026, 4, 16, 10, 0, tzinfo=UTC),
+        expires_at=datetime(2026, 5, 1, 10, 0, tzinfo=UTC),
+        owner=build_owner(),
+        department="people",
+        classification="restricted",
+        source_type="markdown",
+        lifecycle_status=DocumentLifecycleStatus.ACTIVE,
+    )
+    expired_version = active_version.model_copy(
+        update={
+            "document_version_id": canonical_document_version_id(document_id=document_id, version_label="v1"),
+            "version_label": "v1",
+            "expires_at": datetime(2026, 4, 17, 9, 59, tzinfo=UTC),
+        }
+    )
+    retired_version = active_version.model_copy(
+        update={
+            "document_version_id": canonical_document_version_id(document_id=document_id, version_label="v3"),
+            "version_label": "v3",
+            "lifecycle_status": DocumentLifecycleStatus.RETIRED,
+        }
+    )
+
+    assert active_version.is_active_at(now) is True
+    assert expired_version.is_active_at(now) is False
+    assert retired_version.is_active_at(now) is False
+
+
 def test_document_version_contract_rejects_non_canonical_or_incomplete_metadata() -> None:
     document_id = canonical_document_id(source_type="markdown", source_key="policies/code-of-conduct")
 

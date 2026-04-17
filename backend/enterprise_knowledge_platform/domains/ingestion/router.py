@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from ...contracts import DomainCapability
+from ...document_models import DocumentVersionRecord
 from ...ingestion_models import DeduplicationStatus, IngestionJobRecord, IngestionVersionPayload
 from ...ingestion_orchestrator import (
     IngestionNotFoundError,
@@ -22,6 +23,12 @@ class IngestionJobCollection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     jobs: list[IngestionJobRecord]
+
+
+class ActiveDocumentVersionCollection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    versions: list[DocumentVersionRecord]
 
 
 class IngestionFailurePayload(BaseModel):
@@ -81,6 +88,16 @@ def build_router() -> APIRouter:
     )
     async def list_jobs(request: Request) -> IngestionJobCollection:
         return IngestionJobCollection(jobs=_orchestrator(request).list_jobs())
+
+    @router.get(
+        "/versions/active",
+        response_model=ActiveDocumentVersionCollection,
+        summary="List document versions eligible for retrieval and answer",
+    )
+    async def list_active_versions(request: Request) -> ActiveDocumentVersionCollection:
+        return ActiveDocumentVersionCollection(
+            versions=_orchestrator(request).list_active_versions()
+        )
 
     @router.get(
         "/jobs/{job_id}",

@@ -106,7 +106,7 @@
 - 备注：Blocked by: BEKP-02-01。该任务被 2.3、2.5、5.3 多项依赖。
 
 ### BEKP-02-03 实现上传、扫描、定时同步与增量更新流程
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 2 / backend
 - 工作内容：实现手动上传、目录扫描注册、定时同步注册和增量更新流程，并统一接入摄取任务入口。该 issue 不引入新的外部 provider 选择，只把工作流边界打通。
 - 结束的验收标准：知识接入中心 SHALL 将手动上传、目录扫描、定时同步和增量更新作为正式摄取工作流支持； ref: openspec/changes/build-enterprise-knowledge-platform/specs/knowledge-ingestion-hub/spec.md:14-15; WHEN 目录型或定时同步型输入源在上次成功摄取后发生变化 → THEN 系统 MUST 默认只处理新增或变更内容，而不是总是全量重建； ref: openspec/changes/build-enterprise-knowledge-platform/specs/knowledge-ingestion-hub/spec.md:21-23
