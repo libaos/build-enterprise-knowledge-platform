@@ -162,6 +162,23 @@ class RetrievalIndexStore:
             levels=levels,
         )
 
+    def list_version_statuses(
+        self,
+        *,
+        environment: DeploymentEnvironment | None = None,
+    ) -> list[RetrievalIndexVersionStatus]:
+        document_version_ids = list(self.document_versions)
+        if environment is not None:
+            document_version_ids = [
+                document_version_id
+                for document_version_id in document_version_ids
+                if self._version_matches_environment(
+                    document_version_id=document_version_id,
+                    environment=environment,
+                )
+            ]
+        return [self.get_version_status(document_version_id) for document_version_id in document_version_ids]
+
     def recall(self, payload: RetrievalRecallRequest) -> RetrievedCandidateCollection:
         query_terms = _tokenize(payload.query)
         active_version_ids = {
@@ -209,6 +226,19 @@ class RetrievalIndexStore:
         if unit is None:
             return None
         return unit.content
+
+    def _version_matches_environment(
+        self,
+        *,
+        document_version_id: str,
+        environment: DeploymentEnvironment,
+    ) -> bool:
+        for level in RetrievalUnitLevel:
+            for unit_id in self.units_by_version_level.get((document_version_id, level), []):
+                unit = self.units.get(unit_id)
+                if unit and unit.environment == environment:
+                    return True
+        return False
 
     def _replace_units_for_level(
         self,

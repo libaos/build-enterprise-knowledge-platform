@@ -78,8 +78,15 @@ class IngestionOrchestrator:
             sync_cursor=payload.sync_cursor,
         )
 
-    def list_sources(self) -> list[RegisteredSourceDetail]:
-        return list(self.source_registrations.values())
+    def list_sources(self, *, environment=None) -> list[RegisteredSourceDetail]:
+        sources = list(self.source_registrations.values())
+        if environment is None:
+            return sources
+        return [
+            source
+            for source in sources
+            if source.source.environment == environment
+        ]
 
     def get_source(self, source_id: str) -> RegisteredSourceDetail:
         try:
@@ -108,8 +115,47 @@ class IngestionOrchestrator:
         self.source_registrations[source_id] = updated_registration
         return updated_registration, jobs, skipped_document_source_keys
 
-    def list_jobs(self) -> list[IngestionJobRecord]:
-        return list(self.jobs.values())
+    def list_jobs(self, *, environment=None, status=None) -> list[IngestionJobRecord]:
+        jobs = list(self.jobs.values())
+        if environment is not None:
+            jobs = [job for job in jobs if job.environment == environment]
+        if status is not None:
+            jobs = [job for job in jobs if job.status == status]
+        return jobs
+
+    def list_documents(self, *, environment) -> list[DocumentRecord]:
+        document_ids = {job.document_id for job in self.list_jobs(environment=environment)}
+        return [
+            document
+            for document_id, document in self.documents.items()
+            if document_id in document_ids
+        ]
+
+    def list_document_versions(
+        self,
+        *,
+        environment,
+        document_id: str | None = None,
+    ) -> list[DocumentVersionRecord]:
+        version_ids = {
+            job.document_version_id
+            for job in self.list_jobs(environment=environment)
+            if document_id is None or job.document_id == document_id
+        }
+        versions = [
+            version
+            for version_id, version in self.document_versions.items()
+            if version_id in version_ids
+        ]
+        return sorted(
+            versions,
+            key=lambda version: (
+                version.document_id,
+                version.effective_at,
+                version.version_label,
+            ),
+            reverse=True,
+        )
 
     def list_active_versions(self, *, as_of: datetime | None = None) -> list[DocumentVersionRecord]:
         comparison_time = as_of or datetime.now(tz=UTC)

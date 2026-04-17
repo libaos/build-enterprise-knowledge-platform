@@ -275,7 +275,7 @@
 - 备注：Blocked by: BEKP-04-01。产品说明型场景在 spec 中仅有要求语句，后续需要补充代表性测试样例。
 
 ### BEKP-05-01 实现文档与任务库存查询 API
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 5 / backend
 - 工作内容：实现 collection、文档、版本、摄取任务、失败任务和索引状态的查询 API，并统一使用共享文档与版本标识。该 issue 不做人工操作。
 - 结束的验收标准：管理与运维中心 SHALL 允许运维人员查看 collection、文档、版本、摄取任务、失败任务和索引状态； ref: openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:3-4; WHEN 运维人员进入文档管理视图 → THEN 控制台 MUST 展示文档及其版本和生命周期状态； ref: openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:6-8; WHEN 某次摄取或索引任务失败 → THEN 控制台 MUST 提供失败任务、失败原因和恢复上下文； ref: openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:10-12
