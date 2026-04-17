@@ -1,8 +1,32 @@
-from ..common import build_domain_router
+from fastapi import APIRouter
+
+from ...contracts import DomainCapability
+from ...phase_one_acceptance import (
+    PhaseOneAcceptanceContract,
+    build_phase_one_acceptance_contract,
+)
 
 
 def build_router():
-    return build_domain_router(
-        domain="evaluation",
-        summary="Unified evaluation capability entrypoint for future quality and bad-case workflows.",
+    router = APIRouter(tags=["evaluation"])
+
+    @router.get(
+        "/capability",
+        response_model=DomainCapability,
+        summary="Evaluation capability placeholder",
     )
+    async def get_capability() -> DomainCapability:
+        return DomainCapability(
+            domain="evaluation",
+            summary="Unified evaluation capability entrypoint for quality history, bad-case workflows, and acceptance gating.",
+        )
+
+    @router.get(
+        "/acceptance/phase-one",
+        response_model=PhaseOneAcceptanceContract,
+        summary="Describe the versioned phase-one acceptance contract",
+    )
+    async def get_phase_one_acceptance_contract() -> PhaseOneAcceptanceContract:
+        return build_phase_one_acceptance_contract()
+
+    return router

@@ -392,7 +392,7 @@
 - 备注：Blocked by: BEKP-01-04, BEKP-06-01。
 
 ### BEKP-07-01 定义一期验收标准
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 7 / both
 - 工作内容：定义知识接入、检索、问答、运维和评估的一期验收标准，把分期目标固化为团队可协作维护的边界合同。该 issue 只定义标准，不直接实现功能。
 - 结束的验收标准：实现顺序按关键依赖分阶段落地，先平台基础和知识接入，再检索，再问答，同时逐步补齐运维和评估能力； ref: openspec/changes/build-enterprise-knowledge-platform/design.md:91-98; 风险缓解要求每阶段有清晰验收项； ref: openspec/changes/build-enterprise-knowledge-platform/design.md:103-106; 一期验收标准需覆盖知识接入、检索、问答、运维和评估五个中心； ref: openspec/changes/build-enterprise-knowledge-platform/tasks.md:49
