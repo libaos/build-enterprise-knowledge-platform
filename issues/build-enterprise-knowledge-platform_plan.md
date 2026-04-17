@@ -67,7 +67,7 @@
 - 备注：平台级契约，阻塞运维 trace 查询和评估回放。
 
 ### BEKP-01-04 定义共享核心文档模型
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 1 / backend
 - 工作内容：定义文档、文档版本、owner、部门、密级和生命周期状态的共享核心模型，并统一文档与版本主键。该 issue 只建立主记录模型，不实现派生索引单元。
 - 结束的验收标准：平台 SHALL 定义共享领域模型以统一描述文档身份、版本、生效时间、失效时间、所属部门、密级、owner、来源类型和生命周期状态； ref: openspec/changes/build-enterprise-knowledge-platform/specs/platform-foundation/spec.md:14-15; WHEN 任意支持的数据源被注册并摄取 → THEN 系统 MUST 在文档进入索引或问答前持久化共享元数据字段； ref: openspec/changes/build-enterprise-knowledge-platform/specs/platform-foundation/spec.md:17-19; WHEN 下游模块消费某个文档 → THEN 下游模块 MUST 使用统一的文档和文档版本标识； ref: openspec/changes/build-enterprise-knowledge-platform/specs/platform-foundation/spec.md:21-23
