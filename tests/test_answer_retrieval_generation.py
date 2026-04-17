@@ -20,8 +20,9 @@ def build_index_request(
     source_key: str,
     title: str,
     content: str,
+    source_type: str = "markdown",
 ) -> dict[str, object]:
-    document_id = canonical_document_id(source_type="markdown", source_key=source_key)
+    document_id = canonical_document_id(source_type=source_type, source_key=source_key)
     document_version_id = canonical_document_version_id(
         document_id=document_id,
         version_label="2026-q2",
@@ -31,7 +32,7 @@ def build_index_request(
         "document": {
             "document_id": document_id,
             "title": title,
-            "source_type": "markdown",
+            "source_type": source_type,
             "source_key": source_key,
             "owner": {"owner_id": "u-777", "display_name": "Dorothy Vaughan"},
             "department": "security",
@@ -48,7 +49,7 @@ def build_index_request(
             "owner": {"owner_id": "u-777", "display_name": "Dorothy Vaughan"},
             "department": "security",
             "classification": "internal",
-            "source_type": "markdown",
+            "source_type": source_type,
             "lifecycle_status": "active",
         },
         "sections": [
@@ -68,7 +69,7 @@ def test_retrieval_generation_mode_returns_answer_text_backed_by_citations() -> 
         "/api/v1/retrieval/indexes/build",
         json=build_index_request(
             source_key="kb/security/vpn-policy",
-            title="VPN Policy",
+            title="VPN Access Guide",
             content="Employees request VPN access through the security portal and confirm multi factor authentication before approval.",
         ),
     )
@@ -76,7 +77,7 @@ def test_retrieval_generation_mode_returns_answer_text_backed_by_citations() -> 
         "/api/v1/retrieval/indexes/build",
         json=build_index_request(
             source_key="kb/security/password-policy",
-            title="Password Policy",
+            title="Password Rotation Guide",
             content="Password rotation happens every ninety days.",
         ),
     )
@@ -100,6 +101,7 @@ def test_retrieval_generation_mode_returns_answer_text_backed_by_citations() -> 
     assert body["mode"] == "retrieval_generation"
     assert body["answer_supported"] is True
     assert body["answer_text"]
+    assert body["answer_style"] == "product_overview"
     assert "security portal" in body["answer_text"].lower()
     assert body["citations"]
     assert body["trace"] == {
@@ -138,6 +140,7 @@ def test_generation_falls_back_to_retrieval_only_when_composer_is_unavailable() 
     body = response.json()
     assert body["mode"] == "retrieval_only"
     assert body["answer_text"] is None
+    assert body["answer_style"] is None
     assert body["citations"]
     assert body["trace"] == {
         "trace_id": "trace-generation-002",
@@ -181,8 +184,117 @@ def test_generation_fallback_preserves_safety_policy_refusals() -> None:
     body = response.json()
     assert body["mode"] == "retrieval_only"
     assert body["answer_supported"] is False
+    assert body["answer_style"] is None
     assert body["refusal_reason"].startswith("Insufficient evidence")
     assert body["citations"]
+
+
+def test_generation_formats_faq_answers_from_faq_sources() -> None:
+    client = TestClient(create_app())
+    client.post(
+        "/api/v1/retrieval/indexes/build",
+        json=build_index_request(
+            source_key="kb/faq/vpn-reset",
+            title="VPN FAQ",
+            content="Reset your VPN password from the account portal before retrying the sign-in flow.",
+            source_type="faq-table",
+        ),
+    )
+
+    response = client.post(
+        "/api/v1/answer/retrieval-generation",
+        json={
+            "trace_id": "trace-generation-005",
+            "query": "how do I reset my vpn password",
+            "environment": "dev",
+            "enabled_unit_levels": ["document"],
+            "top_k": 1,
+            "rerank_provider": "rule_based",
+            "allow_rerank_fallback": True,
+            "allow_generation_fallback": True,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer_supported"] is True
+    assert body["answer_style"] == "faq"
+    assert body["answer_text"].startswith("FAQ answer:")
+    assert body["citations"]
+
+
+def test_generation_formats_policy_clause_answers_for_rule_queries() -> None:
+    client = TestClient(create_app())
+    client.post(
+        "/api/v1/retrieval/indexes/build",
+        json=build_index_request(
+            source_key="kb/security/remote-access-policy",
+            title="Remote Access Policy",
+            content="Remote access requests must be approved by the security team before production access is enabled.",
+        ),
+    )
+
+    response = client.post(
+        "/api/v1/answer/retrieval-generation",
+        json={
+            "trace_id": "trace-generation-006",
+            "query": "what policy rule applies to remote access approval",
+            "environment": "dev",
+            "enabled_unit_levels": ["document"],
+            "top_k": 1,
+            "rerank_provider": "rule_based",
+            "allow_rerank_fallback": True,
+            "allow_generation_fallback": True,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer_supported"] is True
+    assert body["answer_style"] == "policy_clause"
+    assert body["answer_text"].startswith("Policy guidance:")
+    assert body["citations"][0]["candidate_locator"].startswith("document://")
+
+
+def test_generation_formats_product_overview_answers_by_default() -> None:
+    client = TestClient(create_app())
+    client.post(
+        "/api/v1/retrieval/indexes/build",
+        json=build_index_request(
+            source_key="kb/products/vault-overview",
+            title="Vault Overview",
+            content="Vault provides encrypted document storage with audit trails for enterprise teams.",
+        ),
+    )
+    client.post(
+        "/api/v1/retrieval/indexes/build",
+        json=build_index_request(
+            source_key="kb/products/vault-details",
+            title="Vault Details",
+            content="Vault also supports retention controls and delegated access reviews for administrators.",
+        ),
+    )
+
+    response = client.post(
+        "/api/v1/answer/retrieval-generation",
+        json={
+            "trace_id": "trace-generation-007",
+            "query": "tell me about vault storage for enterprise teams",
+            "environment": "dev",
+            "enabled_unit_levels": ["document"],
+            "top_k": 2,
+            "rerank_provider": "rule_based",
+            "allow_rerank_fallback": True,
+            "allow_generation_fallback": True,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer_supported"] is True
+    assert body["answer_style"] == "product_overview"
+    assert body["answer_text"].startswith("Product overview:")
+    assert len(body["citations"]) == 2
 
 
 def test_generation_refuses_when_no_evidence_is_available() -> None:
@@ -207,5 +319,6 @@ def test_generation_refuses_when_no_evidence_is_available() -> None:
     assert body["mode"] == "retrieval_generation"
     assert body["answer_supported"] is False
     assert body["answer_text"] is None
+    assert body["answer_style"] is None
     assert body["citations"] == []
     assert body["refusal_reason"].startswith("Insufficient evidence")

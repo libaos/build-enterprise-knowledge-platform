@@ -101,6 +101,7 @@ def test_mode_switching_keeps_trace_and_citation_shapes_compatible() -> None:
             "answer_supported": True,
             "confidence": retrieval_only["confidence"],
             "answer_text": "Employees can request VPN access through the security portal.",
+            "answer_style": "product_overview",
             "citations": retrieval_only["citations"],
             "trace": retrieval_only["trace"],
         },

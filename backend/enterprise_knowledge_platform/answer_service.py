@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .answer_contracts import (
     AnswerCitation,
     AnswerMode,
+    AnswerStyle,
     AnswerTraceReference,
     StructuredAnswerResponse,
 )
@@ -69,20 +72,31 @@ class RetrievalGenerationAnswerRequest(RetrievalOnlyAnswerRequest):
     allow_generation_fallback: bool = True
 
 
+@dataclass(frozen=True)
+class ComposedAnswer:
+    answer_text: str
+    answer_style: AnswerStyle
+
+
 class RuleBasedAnswerComposer:
     def compose(
         self,
         *,
         query: str,
         citations: list[AnswerCitation],
-    ) -> str:
+        retrieval_index: RetrievalIndexStore,
+    ) -> ComposedAnswer:
         if not citations:
             raise AnswerComposerUnavailableError("No citations were available for answer composition.")
-        lead_excerpt = citations[0].excerpt.rstrip(".")
-        if len(citations) == 1:
-            return f"{lead_excerpt}."
-        supporting_excerpt = citations[1].excerpt.rstrip(".")
-        return f"{lead_excerpt}. Supporting evidence: {supporting_excerpt}."
+        answer_style = _select_answer_style(
+            query=query,
+            citations=citations,
+            retrieval_index=retrieval_index,
+        )
+        return ComposedAnswer(
+            answer_style=answer_style,
+            answer_text=_format_answer_text(answer_style=answer_style, citations=citations),
+        )
 
 
 def build_retrieval_only_answer(
@@ -241,7 +255,11 @@ def build_retrieval_generation_answer(
         )
 
     try:
-        answer_text = answer_composer.compose(query=payload.query, citations=citations)
+        composed_answer = answer_composer.compose(
+            query=payload.query,
+            citations=citations,
+            retrieval_index=retrieval_index,
+        )
     except AnswerComposerUnavailableError:
         if not payload.allow_generation_fallback:
             raise
@@ -261,7 +279,8 @@ def build_retrieval_generation_answer(
         mode=AnswerMode.RETRIEVAL_GENERATION,
         answer_supported=True,
         confidence=round(top_confidence, 6),
-        answer_text=answer_text,
+        answer_text=composed_answer.answer_text,
+        answer_style=composed_answer.answer_style,
         citations=citations,
         refusal_reason=None,
         trace=AnswerTraceReference(
@@ -276,6 +295,61 @@ def _candidate_excerpt(content: str | None) -> str:
         return "No indexed excerpt available."
     normalized = " ".join(content.split())
     return normalized[:240]
+
+
+def _select_answer_style(
+    *,
+    query: str,
+    citations: list[AnswerCitation],
+    retrieval_index: RetrievalIndexStore,
+) -> AnswerStyle:
+    cited_documents = [
+        retrieval_index.documents.get(citation.document_id)
+        for citation in citations
+    ]
+    if any(document and document.source_type == "faq-table" for document in cited_documents):
+        return AnswerStyle.FAQ
+
+    policy_keywords = {
+        "allowed",
+        "clause",
+        "compliance",
+        "forbidden",
+        "must",
+        "must not",
+        "not allowed",
+        "policy",
+        "prohibited",
+        "required",
+        "rule",
+        "rules",
+    }
+    lowered_query = query.lower()
+    lowered_excerpts = [citation.excerpt.lower() for citation in citations]
+    if any(keyword in lowered_query for keyword in policy_keywords) or any(
+        keyword in excerpt
+        for excerpt in lowered_excerpts
+        for keyword in policy_keywords
+    ):
+        return AnswerStyle.POLICY_CLAUSE
+
+    return AnswerStyle.PRODUCT_OVERVIEW
+
+
+def _format_answer_text(
+    *,
+    answer_style: AnswerStyle,
+    citations: list[AnswerCitation],
+) -> str:
+    primary_excerpt = citations[0].excerpt.rstrip(".")
+    if answer_style == AnswerStyle.FAQ:
+        return f"FAQ answer: {primary_excerpt}."
+    if answer_style == AnswerStyle.POLICY_CLAUSE:
+        return f"Policy guidance: {primary_excerpt}. Review the cited clause for the exact wording."
+    if len(citations) == 1:
+        return f"Product overview: {primary_excerpt}."
+    supporting_excerpt = citations[1].excerpt.rstrip(".")
+    return f"Product overview: {primary_excerpt}. Supporting detail: {supporting_excerpt}."
 
 
 def _evaluate_refusal(

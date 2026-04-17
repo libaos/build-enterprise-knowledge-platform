@@ -262,7 +262,7 @@
 - 备注：开放问题：置信度阈值与权限模型都未最终确定。
 
 ### BEKP-04-05 实现 FAQ、制度条款与产品说明三类回答格式
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 4 / backend
 - 工作内容：实现 FAQ 型、制度条款型和产品说明型三类回答格式，并保持统一答案信封。该 issue 只处理格式层，不改变证据选择和拒答底线。
 - 结束的验收标准：问答服务中心 SHALL 支持 FAQ 型回答、制度条款型回答和产品说明型回答； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:32-33; WHEN 某个问题符合 FAQ 模式并存在规范答案 → THEN 系统 MUST 能返回规范答案并附带支撑来源； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:35-37; WHEN 用户询问制度、规则或条款要求 → THEN 系统 MUST 以条款证据为基础回答并保留对原文的可追踪引用； ref: openspec/changes/build-enterprise-knowledge-platform/specs/answer-service/spec.md:39-41

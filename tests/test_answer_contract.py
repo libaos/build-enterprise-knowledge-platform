@@ -44,6 +44,7 @@ def test_answer_contract_exposes_unified_envelope_schema_for_both_modes() -> Non
         "answer_supported",
         "confidence",
         "answer_text",
+        "answer_style",
         "citations",
         "refusal_reason",
         "trace",
@@ -84,6 +85,7 @@ def test_generation_and_refusal_previews_keep_the_same_contract_shape() -> None:
             "answer_supported": True,
             "confidence": 0.91,
             "answer_text": "Employees can enroll in benefits during the April enrollment window.",
+            "answer_style": "product_overview",
             "citations": [build_citation()],
             "trace": build_trace("trace-answer-002"),
         },
@@ -104,6 +106,7 @@ def test_generation_and_refusal_previews_keep_the_same_contract_shape() -> None:
     generation_body = generation_response.json()
     assert generation_body["mode"] == "retrieval_generation"
     assert generation_body["answer_text"].startswith("Employees can enroll")
+    assert generation_body["answer_style"] == "product_overview"
     assert generation_body["citations"][0]["candidate_locator"].startswith("document://")
 
     assert refusal_response.status_code == 200
@@ -111,5 +114,6 @@ def test_generation_and_refusal_previews_keep_the_same_contract_shape() -> None:
     assert refusal_body["mode"] == "retrieval_generation"
     assert refusal_body["answer_supported"] is False
     assert refusal_body["answer_text"] is None
+    assert refusal_body["answer_style"] is None
     assert refusal_body["citations"] == []
     assert refusal_body["refusal_reason"].startswith("Insufficient authorized evidence")
