@@ -1,7 +1,8 @@
 from fastapi import APIRouter
 
 from ...contracts import DomainCapability
-from ...retrieval_contracts import RetrievalPipelineContract, build_retrieval_pipeline_contract
+from ...retrieval_contracts import NormalizedQuery, RetrievalPipelineContract, build_retrieval_pipeline_contract
+from ...retrieval_normalization import RetrievalNormalizationRequest, normalize_query
 from ...retrieval_prefilter import RetrievalPrefilterRequest, RetrievalPrefilterResponse, apply_prefilters
 
 
@@ -26,6 +27,14 @@ def build_router() -> APIRouter:
     )
     async def get_pipeline_contract() -> RetrievalPipelineContract:
         return build_retrieval_pipeline_contract()
+
+    @router.post(
+        "/normalize",
+        response_model=NormalizedQuery,
+        summary="Normalize retrieval queries and preserve a stage trace",
+    )
+    async def normalize_retrieval_query(payload: RetrievalNormalizationRequest) -> NormalizedQuery:
+        return normalize_query(payload)
 
     @router.post(
         "/prefilter",

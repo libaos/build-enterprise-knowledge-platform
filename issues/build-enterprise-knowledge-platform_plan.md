@@ -158,7 +158,7 @@
 - 备注：Blocked by: BEKP-01-04, BEKP-02-05。该任务被 3.2-3.5、4.x、6.2 依赖。
 
 ### BEKP-03-02 实现查询标准化扩展点与 trace
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 3 / backend
 - 工作内容：实现 query rewrite、同义词扩展、缩写展开和错别字纠正的扩展点，并把原始查询与标准化结果写入 trace。该 issue 不引入固定 provider 绑定。
 - 结束的验收标准：检索引擎中心 SHALL 在召回前支持 query rewrite、同义词扩展、缩写展开和错别字纠正； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:14-15; WHEN 用户查询包含已知缩写 → THEN 系统 MUST 在保留原始查询 trace 的同时把缩写扩展为规范表达参与检索； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:17-19; WHEN 查询存在显著影响召回的可纠正拼写错误 → THEN 系统 MUST 在召回前应用纠正或标准化变体； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:21-23
