@@ -17,6 +17,7 @@ from .evaluation_models import (
     EVALUATION_DATASET_ID_PATTERN,
     BadCaseRecord,
     BadCaseRegistration,
+    EvaluationCaseResultInput,
     EvaluationMetricCategory,
     EvaluationMetricResultInput,
     EvaluationMetricResultRecord,
@@ -193,6 +194,13 @@ def execute_evaluation_run(
         evaluation_store.record_metric_result(run_id=run.run_id, payload=metric_input)
         for metric_input in metric_inputs
     ]
+    _record_case_results(
+        dataset_cases=dataset_cases,
+        retrieval_case_results=retrieval_case_results,
+        answer_case_results=answer_case_results,
+        run=run,
+        evaluation_store=evaluation_store,
+    )
     persisted_bad_cases = _persist_bad_cases(
         payload=payload,
         dataset_cases=dataset_cases,
@@ -485,6 +493,44 @@ def _persist_bad_cases(
             )
         )
     return persisted_bad_cases
+
+
+def _record_case_results(
+    *,
+    dataset_cases,
+    retrieval_case_results: list[EvaluationRetrievalCaseResult],
+    answer_case_results: list[EvaluationAnswerCaseResult],
+    run: EvaluationRunRecord,
+    evaluation_store: EvaluationStore,
+) -> None:
+    retrieval_results_by_case_id = {
+        result.dataset_case_id: result
+        for result in retrieval_case_results
+    }
+    answer_results_by_case_id = {
+        result.dataset_case_id: result
+        for result in answer_case_results
+    }
+    for dataset_case in dataset_cases:
+        retrieval_result = retrieval_results_by_case_id.get(dataset_case.dataset_case_id)
+        answer_result = answer_results_by_case_id.get(dataset_case.dataset_case_id)
+        evaluation_store.record_case_result(
+            run_id=run.run_id,
+            payload=EvaluationCaseResultInput(
+                dataset_case_id=dataset_case.dataset_case_id,
+                department=dataset_case.department,
+                document_type=dataset_case.document_type,
+                question_type=dataset_case.question_type,
+                recall_at_k=None if retrieval_result is None else retrieval_result.recall_at_k,
+                mrr=None if retrieval_result is None else retrieval_result.mrr,
+                ndcg_at_k=None if retrieval_result is None else retrieval_result.ndcg_at_k,
+                hit_rate=None if retrieval_result is None else retrieval_result.hit_rate,
+                answer_supported=None if answer_result is None else answer_result.answer_supported,
+                refusal_observed=None if answer_result is None else answer_result.refusal_observed,
+                citation_correct=None if answer_result is None else answer_result.citation_correct,
+                answer_summary=None if answer_result is None else answer_result.answer_summary,
+            ),
+        )
 
 
 def _candidate_references(recalled_candidates) -> list[DocumentReference]:

@@ -14,6 +14,7 @@ EVALUATION_DATASET_ID_PATTERN = r"^evalds_[a-f0-9]{16}$"
 EVALUATION_DATASET_CASE_ID_PATTERN = r"^evalcase_[a-f0-9]{16}$"
 EVALUATION_RUN_ID_PATTERN = r"^evalrun_[a-f0-9]{16}$"
 EVALUATION_METRIC_RESULT_ID_PATTERN = r"^metric_[a-f0-9]{16}$"
+EVALUATION_CASE_RESULT_ID_PATTERN = r"^caseres_[a-f0-9]{16}$"
 BAD_CASE_ID_PATTERN = r"^badcase_[a-f0-9]{16}$"
 BAD_CASE_REPLAY_ID_PATTERN = r"^badreplay_[a-f0-9]{16}$"
 GIT_COMMIT_PATTERN = r"^[0-9a-f]{7,40}$"
@@ -179,6 +180,43 @@ class EvaluationMetricResultRecord(BaseModel):
     dimension_name: str | None = None
     dimension_value: str | None = None
     summary: str | None = None
+    recorded_at: datetime
+
+
+class EvaluationCaseResultInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dataset_case_id: str = Field(pattern=EVALUATION_DATASET_CASE_ID_PATTERN)
+    department: str | None = None
+    document_type: str | None = None
+    question_type: str | None = None
+    recall_at_k: float | None = None
+    mrr: float | None = None
+    ndcg_at_k: float | None = None
+    hit_rate: float | None = None
+    answer_supported: bool | None = None
+    refusal_observed: bool | None = None
+    citation_correct: bool | None = None
+    answer_summary: str | None = None
+
+
+class EvaluationCaseResultRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    case_result_id: str = Field(pattern=EVALUATION_CASE_RESULT_ID_PATTERN)
+    run_id: str = Field(pattern=EVALUATION_RUN_ID_PATTERN)
+    dataset_case_id: str = Field(pattern=EVALUATION_DATASET_CASE_ID_PATTERN)
+    department: str | None = None
+    document_type: str | None = None
+    question_type: str | None = None
+    recall_at_k: float | None = None
+    mrr: float | None = None
+    ndcg_at_k: float | None = None
+    hit_rate: float | None = None
+    answer_supported: bool | None = None
+    refusal_observed: bool | None = None
+    citation_correct: bool | None = None
+    answer_summary: str | None = None
     recorded_at: datetime
 
 

@@ -379,7 +379,7 @@
 - 备注：Blocked by: BEKP-06-02。
 
 ### BEKP-06-05 实现分桶分析
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 6 / backend
 - 工作内容：实现按文档类型、部门和问题类型的分桶分析，并支持过滤与聚合指标结果。该 issue 不做最终报表样式。
 - 结束的验收标准：评估与质量中心 SHALL 支持按文档类型、部门和问题类型进行分桶分析； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:32-33; WHEN 运维人员分析评估结果 → THEN 系统 MUST 支持按文档类型、部门和问题类型过滤或聚合指标结果； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:39-41

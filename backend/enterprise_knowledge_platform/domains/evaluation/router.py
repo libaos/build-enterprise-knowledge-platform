@@ -10,6 +10,12 @@ from ...evaluation_bad_case_service import (
     list_bad_case_replays,
     replay_bad_case,
 )
+from ...evaluation_bucket_analysis import (
+    EvaluationBucketAnalysisResponse,
+    EvaluationBucketDimension,
+    EvaluationBucketFilters,
+    analyze_buckets,
+)
 from ...evaluation_executor import (
     EvaluationExecutionRequest,
     EvaluationExecutionResponse,
@@ -17,7 +23,7 @@ from ...evaluation_executor import (
 )
 from ...evaluation_failure_attribution import BadCaseAttributionReport, attribute_bad_case
 from ...evaluation_models import BadCaseRecord, BadCaseRegistration
-from ...evaluation_store import BadCaseNotFoundError
+from ...evaluation_store import BadCaseNotFoundError, EvaluationRunNotFoundError
 from ...evaluation_store import EvaluationStore
 from ...phase_one_acceptance import (
     PhaseOneAcceptanceContract,
@@ -122,6 +128,33 @@ def build_router():
         except BadCaseNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
         return attribute_bad_case(bad_case)
+
+    @router.get(
+        "/analysis/buckets",
+        response_model=EvaluationBucketAnalysisResponse,
+        summary="Filter and aggregate evaluation case results by department, document type, or question type",
+    )
+    async def get_bucket_analysis(
+        run_id: str,
+        group_by: EvaluationBucketDimension,
+        request: Request,
+        department: str | None = None,
+        document_type: str | None = None,
+        question_type: str | None = None,
+    ) -> EvaluationBucketAnalysisResponse:
+        try:
+            return analyze_buckets(
+                run_id=run_id,
+                group_by=group_by,
+                filters=EvaluationBucketFilters(
+                    department=department,
+                    document_type=document_type,
+                    question_type=question_type,
+                ),
+                evaluation_store=_evaluation_store(request),
+            )
+        except EvaluationRunNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
     @router.post(
         "/bad-cases/{bad_case_id}/replays",

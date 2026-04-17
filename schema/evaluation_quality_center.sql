@@ -64,6 +64,30 @@ CREATE TABLE IF NOT EXISTS evaluation_metric_results (
     CHECK(sample_size >= 0)
 );
 
+CREATE TABLE IF NOT EXISTS evaluation_case_results (
+    case_result_id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL,
+    dataset_case_id TEXT NOT NULL,
+    department TEXT,
+    document_type TEXT,
+    question_type TEXT,
+    recall_at_k REAL,
+    mrr REAL,
+    ndcg_at_k REAL,
+    hit_rate REAL,
+    answer_supported INTEGER,
+    refusal_observed INTEGER,
+    citation_correct INTEGER,
+    answer_summary TEXT,
+    recorded_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(run_id) REFERENCES evaluation_runs(run_id),
+    FOREIGN KEY(dataset_case_id) REFERENCES evaluation_dataset_cases(dataset_case_id),
+    CHECK(answer_supported IS NULL OR answer_supported IN (0, 1)),
+    CHECK(refusal_observed IS NULL OR refusal_observed IN (0, 1)),
+    CHECK(citation_correct IS NULL OR citation_correct IN (0, 1))
+);
+
 CREATE TABLE IF NOT EXISTS bad_cases (
     bad_case_id TEXT PRIMARY KEY,
     environment TEXT NOT NULL,
@@ -143,6 +167,9 @@ CREATE INDEX IF NOT EXISTS idx_evaluation_runs_dataset_id
 CREATE INDEX IF NOT EXISTS idx_evaluation_metric_results_run_id
     ON evaluation_metric_results(run_id);
 
+CREATE INDEX IF NOT EXISTS idx_evaluation_case_results_run_id
+    ON evaluation_case_results(run_id);
+
 CREATE INDEX IF NOT EXISTS idx_bad_cases_originating_run_id
     ON bad_cases(originating_run_id);
 
@@ -171,6 +198,18 @@ CREATE TRIGGER IF NOT EXISTS evaluation_metric_results_append_only_delete
 BEFORE DELETE ON evaluation_metric_results
 BEGIN
     SELECT RAISE(FAIL, 'evaluation_metric_results are append-only; delete is not allowed');
+END;
+
+CREATE TRIGGER IF NOT EXISTS evaluation_case_results_append_only_update
+BEFORE UPDATE ON evaluation_case_results
+BEGIN
+    SELECT RAISE(FAIL, 'evaluation_case_results are append-only; insert a new row for each case result');
+END;
+
+CREATE TRIGGER IF NOT EXISTS evaluation_case_results_append_only_delete
+BEFORE DELETE ON evaluation_case_results
+BEGIN
+    SELECT RAISE(FAIL, 'evaluation_case_results are append-only; delete is not allowed');
 END;
 
 CREATE TRIGGER IF NOT EXISTS bad_cases_append_only_update

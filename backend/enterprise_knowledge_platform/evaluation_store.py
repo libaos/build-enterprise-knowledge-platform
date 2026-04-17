@@ -8,6 +8,8 @@ from .evaluation_models import (
     BadCaseRecord,
     BadCaseReplayRecord,
     BadCaseRegistration,
+    EvaluationCaseResultInput,
+    EvaluationCaseResultRecord,
     EvaluationDatasetCaseRecord,
     EvaluationDatasetDefinition,
     EvaluationDatasetRecord,
@@ -42,6 +44,7 @@ class EvaluationStore:
         self.dataset_cases: "OrderedDict[str, EvaluationDatasetCaseRecord]" = OrderedDict()
         self.runs: "OrderedDict[str, EvaluationRunRecord]" = OrderedDict()
         self.metric_results: "OrderedDict[str, EvaluationMetricResultRecord]" = OrderedDict()
+        self.case_results: "OrderedDict[str, EvaluationCaseResultRecord]" = OrderedDict()
         self.bad_cases: "OrderedDict[str, BadCaseRecord]" = OrderedDict()
         self.bad_case_replays: "OrderedDict[str, BadCaseReplayRecord]" = OrderedDict()
 
@@ -124,6 +127,34 @@ class EvaluationStore:
         )
         self.metric_results[metric_result.metric_result_id] = metric_result
         return metric_result
+
+    def record_case_result(
+        self,
+        *,
+        run_id: str,
+        payload: EvaluationCaseResultInput,
+    ) -> EvaluationCaseResultRecord:
+        self.get_run(run_id)
+        self.get_dataset_case(payload.dataset_case_id)
+        case_result = EvaluationCaseResultRecord(
+            case_result_id=self._new_id("caseres"),
+            run_id=run_id,
+            dataset_case_id=payload.dataset_case_id,
+            department=payload.department,
+            document_type=payload.document_type,
+            question_type=payload.question_type,
+            recall_at_k=payload.recall_at_k,
+            mrr=payload.mrr,
+            ndcg_at_k=payload.ndcg_at_k,
+            hit_rate=payload.hit_rate,
+            answer_supported=payload.answer_supported,
+            refusal_observed=payload.refusal_observed,
+            citation_correct=payload.citation_correct,
+            answer_summary=payload.answer_summary,
+            recorded_at=datetime.now(tz=UTC),
+        )
+        self.case_results[case_result.case_result_id] = case_result
+        return case_result
 
     def record_bad_case(self, payload: BadCaseRegistration) -> BadCaseRecord:
         if payload.dataset_id is not None:
@@ -224,6 +255,12 @@ class EvaluationStore:
         if run_id is not None:
             metric_results = [result for result in metric_results if result.run_id == run_id]
         return metric_results
+
+    def list_case_results(self, *, run_id: str | None = None) -> list[EvaluationCaseResultRecord]:
+        case_results = list(self.case_results.values())
+        if run_id is not None:
+            case_results = [result for result in case_results if result.run_id == run_id]
+        return case_results
 
     def list_bad_cases(
         self,

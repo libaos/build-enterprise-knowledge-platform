@@ -8,6 +8,7 @@ from pydantic import ValidationError
 from backend.enterprise_knowledge_platform import (
     BadCaseFailureOrigin,
     BadCaseRegistration,
+    EvaluationCaseResultInput,
     EvaluationDatasetDefinition,
     EvaluationMetricCategory,
     EvaluationMetricResultInput,
@@ -49,7 +50,7 @@ def test_bad_case_registration_requires_dataset_id_when_case_id_is_present() -> 
         )
 
 
-def test_evaluation_store_preserves_repeated_runs_metric_results_and_bad_cases() -> None:
+def test_evaluation_store_preserves_repeated_runs_metric_results_case_results_and_bad_cases() -> None:
     store = EvaluationStore()
     dataset_snapshot = store.create_dataset(
         EvaluationDatasetDefinition(
@@ -116,6 +117,23 @@ def test_evaluation_store_preserves_repeated_runs_metric_results_and_bad_cases()
             summary="Improved retrieval quality after the change.",
         ),
     )
+    case_result = store.record_case_result(
+        run_id=second_run.run_id,
+        payload=EvaluationCaseResultInput(
+            dataset_case_id=dataset_snapshot.cases[0].dataset_case_id,
+            department="security",
+            document_type="markdown",
+            question_type="faq",
+            recall_at_k=1.0,
+            mrr=1.0,
+            ndcg_at_k=1.0,
+            hit_rate=1.0,
+            answer_supported=True,
+            refusal_observed=False,
+            citation_correct=True,
+            answer_summary="Employees use the self service portal.",
+        ),
+    )
     bad_case = store.record_bad_case(
         BadCaseRegistration(
             environment=DeploymentEnvironment.TEST,
@@ -139,6 +157,7 @@ def test_evaluation_store_preserves_repeated_runs_metric_results_and_bad_cases()
 
     runs = store.list_runs(dataset_id=dataset_snapshot.dataset.dataset_id)
     metric_results = store.list_metric_results()
+    case_results = store.list_case_results(run_id=second_run.run_id)
     related_bad_cases = store.list_bad_cases(originating_run_id=second_run.run_id)
 
     assert [run.run_id for run in runs] == [first_run.run_id, second_run.run_id]
@@ -146,6 +165,7 @@ def test_evaluation_store_preserves_repeated_runs_metric_results_and_bad_cases()
         first_metric.metric_result_id,
         second_metric.metric_result_id,
     ]
+    assert case_results == [case_result]
     assert related_bad_cases == [bad_case]
     assert second_run.git_commit == "def5678"
     assert bad_case.dataset_case_id == dataset_snapshot.cases[0].dataset_case_id
@@ -171,6 +191,7 @@ def test_sqlite_schema_creates_evaluation_tables_and_append_only_triggers() -> N
         "evaluation_dataset_cases",
         "evaluation_runs",
         "evaluation_metric_results",
+        "evaluation_case_results",
         "bad_cases",
         "bad_case_replays",
     }.issubset(tables)
@@ -179,6 +200,8 @@ def test_sqlite_schema_creates_evaluation_tables_and_append_only_triggers() -> N
         "evaluation_runs_append_only_delete",
         "evaluation_metric_results_append_only_update",
         "evaluation_metric_results_append_only_delete",
+        "evaluation_case_results_append_only_update",
+        "evaluation_case_results_append_only_delete",
         "bad_cases_append_only_update",
         "bad_cases_append_only_delete",
         "bad_case_replays_append_only_update",
@@ -275,6 +298,33 @@ def test_evaluation_schema_keeps_run_history_metrics_and_bad_cases_append_only()
     )
     connection.execute(
         """
+        INSERT INTO evaluation_case_results (
+            case_result_id, run_id, dataset_case_id, department, document_type, question_type,
+            recall_at_k, mrr, ndcg_at_k, hit_rate, answer_supported, refusal_observed,
+            citation_correct, answer_summary, recorded_at, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "caseres_0123456789abcdef",
+            "evalrun_0123456789abcdef",
+            "evalcase_0123456789abcdef",
+            "security",
+            "markdown",
+            "faq",
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            1,
+            0,
+            1,
+            "Employees use the self service portal.",
+            created_at,
+            created_at,
+        ),
+    )
+    connection.execute(
+        """
         INSERT INTO bad_cases (
             bad_case_id, environment, dataset_id, dataset_case_id, originating_run_id, trace_id,
             retrieval_trace_id, question, expected_answer, actual_answer_summary, expected_document_refs_json,
@@ -343,6 +393,10 @@ def test_evaluation_schema_keeps_run_history_metrics_and_bad_cases_append_only()
         "SELECT metric_name, metric_category, metric_value FROM evaluation_metric_results WHERE metric_result_id = ?",
         ("metric_0123456789abcdef",),
     ).fetchone()
+    case_result_row = connection.execute(
+        "SELECT department, question_type, citation_correct FROM evaluation_case_results WHERE case_result_id = ?",
+        ("caseres_0123456789abcdef",),
+    ).fetchone()
     bad_case_row = connection.execute(
         "SELECT status, originating_run_id, failure_origin_hint FROM bad_cases WHERE bad_case_id = ?",
         ("badcase_0123456789abcdef",),
@@ -354,6 +408,7 @@ def test_evaluation_schema_keeps_run_history_metrics_and_bad_cases_append_only()
 
     assert run_row == ("completed", "abc1234", 1)
     assert metric_row == ("recall_at_5", "retrieval", 0.75)
+    assert case_result_row == ("security", "faq", 1)
     assert bad_case_row == ("open", "evalrun_0123456789abcdef", "retrieval")
     assert replay_row == ("succeeded", "improved", 2)
 
@@ -366,6 +421,11 @@ def test_evaluation_schema_keeps_run_history_metrics_and_bad_cases_append_only()
         connection.execute(
             "UPDATE evaluation_metric_results SET metric_value = 0.5 WHERE metric_result_id = ?",
             ("metric_0123456789abcdef",),
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        connection.execute(
+            "DELETE FROM evaluation_case_results WHERE case_result_id = ?",
+            ("caseres_0123456789abcdef",),
         )
     with pytest.raises(sqlite3.IntegrityError, match="append-only"):
         connection.execute(
