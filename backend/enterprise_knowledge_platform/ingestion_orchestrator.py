@@ -19,6 +19,7 @@ from .ingestion_models import (
     SourceRecord,
     SourceRegistrationStatus,
 )
+from .settings import DeploymentEnvironment
 
 
 ALLOWED_JOB_TRANSITIONS = {
@@ -58,8 +59,8 @@ class IngestionOrchestrator:
     def __init__(self) -> None:
         self.sources: dict[str, SourceRecord] = {}
         self.source_registrations: "OrderedDict[str, RegisteredSourceDetail]" = OrderedDict()
-        self.documents: dict[str, DocumentRecord] = {}
-        self.document_versions: dict[str, DocumentVersionRecord] = {}
+        self.documents: dict[tuple[DeploymentEnvironment, str], DocumentRecord] = {}
+        self.document_versions: dict[tuple[DeploymentEnvironment, str], DocumentVersionRecord] = {}
         self.jobs: "OrderedDict[str, IngestionJobRecord]" = OrderedDict()
 
     def enqueue_manual_upload(self, payload: IngestionVersionPayload) -> IngestionJobRecord:
@@ -86,7 +87,11 @@ class IngestionOrchestrator:
             sync_cursor=payload.sync_cursor,
         )
 
-    def list_sources(self, *, environment=None) -> list[RegisteredSourceDetail]:
+    def list_sources(
+        self,
+        *,
+        environment: DeploymentEnvironment | None = None,
+    ) -> list[RegisteredSourceDetail]:
         sources = list(self.source_registrations.values())
         if environment is None:
             return sources
@@ -123,7 +128,12 @@ class IngestionOrchestrator:
         self.source_registrations[source_id] = updated_registration
         return updated_registration, jobs, skipped_document_source_keys
 
-    def list_jobs(self, *, environment=None, status=None) -> list[IngestionJobRecord]:
+    def list_jobs(
+        self,
+        *,
+        environment: DeploymentEnvironment | None = None,
+        status: IngestionJobStatus | None = None,
+    ) -> list[IngestionJobRecord]:
         jobs = list(self.jobs.values())
         if environment is not None:
             jobs = [job for job in jobs if job.environment == environment]
@@ -131,29 +141,24 @@ class IngestionOrchestrator:
             jobs = [job for job in jobs if job.status == status]
         return jobs
 
-    def list_documents(self, *, environment) -> list[DocumentRecord]:
-        document_ids = {job.document_id for job in self.list_jobs(environment=environment)}
+    def list_documents(self, *, environment: DeploymentEnvironment) -> list[DocumentRecord]:
         return [
             document
-            for document_id, document in self.documents.items()
-            if document_id in document_ids
+            for (document_environment, _), document in self.documents.items()
+            if document_environment == environment
         ]
 
     def list_document_versions(
         self,
         *,
-        environment,
+        environment: DeploymentEnvironment,
         document_id: str | None = None,
     ) -> list[DocumentVersionRecord]:
-        version_ids = {
-            job.document_version_id
-            for job in self.list_jobs(environment=environment)
-            if document_id is None or job.document_id == document_id
-        }
         versions = [
             version
-            for version_id, version in self.document_versions.items()
-            if version_id in version_ids
+            for (version_environment, _), version in self.document_versions.items()
+            if version_environment == environment
+            and (document_id is None or version.document_id == document_id)
         ]
         return sorted(
             versions,
@@ -165,22 +170,32 @@ class IngestionOrchestrator:
             reverse=True,
         )
 
-    def list_active_versions(self, *, as_of: datetime | None = None) -> list[DocumentVersionRecord]:
+    def list_active_versions(
+        self,
+        *,
+        as_of: datetime | None = None,
+        environment: DeploymentEnvironment | None = None,
+    ) -> list[DocumentVersionRecord]:
         comparison_time = as_of or datetime.now(tz=UTC)
-        active_versions: dict[str, DocumentVersionRecord] = {}
+        active_versions: dict[tuple[DeploymentEnvironment, str], DocumentVersionRecord] = {}
         succeeded_version_ids = {
-            job.document_version_id
+            (job.environment, job.document_version_id)
             for job in self.jobs.values()
             if job.status == IngestionJobStatus.SUCCEEDED
+            and (environment is None or job.environment == environment)
         }
-        for version in self.document_versions.values():
-            if version.document_version_id not in succeeded_version_ids:
+        for (version_environment, _), version in self.document_versions.items():
+            if environment is not None and version_environment != environment:
+                continue
+            version_key = (version_environment, version.document_version_id)
+            if version_key not in succeeded_version_ids:
                 continue
             if not version.is_active_at(comparison_time):
                 continue
-            current = active_versions.get(version.document_id)
+            current_key = (version_environment, version.document_id)
+            current = active_versions.get(current_key)
             if current is None or version.effective_at > current.effective_at:
-                active_versions[version.document_id] = version
+                active_versions[current_key] = version
         return list(active_versions.values())
 
     def get_job(self, job_id: str) -> IngestionJobRecord:
@@ -189,15 +204,25 @@ class IngestionOrchestrator:
         except KeyError as exc:
             raise IngestionNotFoundError(job_id) from exc
 
-    def get_document(self, document_id: str) -> DocumentRecord:
+    def get_document(
+        self,
+        document_id: str,
+        *,
+        environment: DeploymentEnvironment,
+    ) -> DocumentRecord:
         try:
-            return self.documents[document_id]
+            return self.documents[(environment, document_id)]
         except KeyError as exc:
             raise IngestionDocumentNotFoundError(document_id) from exc
 
-    def get_document_version(self, document_version_id: str) -> DocumentVersionRecord:
+    def get_document_version(
+        self,
+        document_version_id: str,
+        *,
+        environment: DeploymentEnvironment,
+    ) -> DocumentVersionRecord:
         try:
-            return self.document_versions[document_version_id]
+            return self.document_versions[(environment, document_version_id)]
         except KeyError as exc:
             raise IngestionDocumentVersionNotFoundError(document_version_id) from exc
 
@@ -255,9 +280,18 @@ class IngestionOrchestrator:
         self.jobs[retry_job.job_id] = retry_job
         return retry_job
 
-    def reingest_document(self, document_id: str) -> IngestionJobRecord:
+    def reingest_document(
+        self,
+        document_id: str,
+        *,
+        environment: DeploymentEnvironment,
+    ) -> IngestionJobRecord:
         previous_job = next(
-            (job for job in reversed(self.jobs.values()) if job.document_id == document_id),
+            (
+                job
+                for job in reversed(self.jobs.values())
+                if job.document_id == document_id and job.environment == environment
+            ),
             None,
         )
         if previous_job is None:
@@ -278,15 +312,20 @@ class IngestionOrchestrator:
             for job in latest_jobs_by_document.values()
         ]
 
-    def offline_document(self, document_id: str) -> DocumentRecord:
-        document = self.get_document(document_id)
+    def offline_document(
+        self,
+        document_id: str,
+        *,
+        environment: DeploymentEnvironment,
+    ) -> DocumentRecord:
+        document = self.get_document(document_id, environment=environment)
         updated_document = document.model_copy(
             update={
                 "current_version_id": None,
                 "lifecycle_status": DocumentLifecycleStatus.RETIRED,
             }
         )
-        self.documents[document_id] = updated_document
+        self.documents[(environment, document_id)] = updated_document
         return updated_document
 
     def rollback_document_version(
@@ -294,9 +333,10 @@ class IngestionOrchestrator:
         *,
         document_id: str,
         document_version_id: str,
+        environment: DeploymentEnvironment,
     ) -> DocumentRecord:
-        document = self.get_document(document_id)
-        version = self.get_document_version(document_version_id)
+        document = self.get_document(document_id, environment=environment)
+        version = self.get_document_version(document_version_id, environment=environment)
         if version.document_id != document_id:
             raise IngestionDocumentVersionNotFoundError(document_version_id)
         updated_document = document.model_copy(
@@ -305,30 +345,26 @@ class IngestionOrchestrator:
                 "lifecycle_status": version.lifecycle_status,
             }
         )
-        self.documents[document_id] = updated_document
+        self.documents[(environment, document_id)] = updated_document
         return updated_document
-
-    def latest_environment_for_document(self, document_id: str):
-        latest_job = next(
-            (job for job in reversed(self.jobs.values()) if job.document_id == document_id),
-            None,
-        )
-        if latest_job is None:
-            raise IngestionDocumentNotFoundError(document_id)
-        return latest_job.environment
 
     def _enqueue_version_payload(self, payload: IngestionVersionPayload) -> IngestionJobRecord:
         source = self._resolve_source_record(payload)
         base_document = payload.as_document_record()
         document_version = payload.as_document_version_record()
+        document_key = (payload.environment, base_document.document_id)
+        version_key = (payload.environment, document_version.document_version_id)
         document = self.documents.get(
-            base_document.document_id,
+            document_key,
             base_document.model_copy(update={"current_version_id": None}),
         )
         now = datetime.now(tz=UTC)
         deduplication_status = (
             DeduplicationStatus.DUPLICATE
-            if self._is_duplicate_version(document_version)
+            if self._is_duplicate_version(
+                environment=payload.environment,
+                version=document_version,
+            )
             else DeduplicationStatus.UNIQUE
         )
         job = IngestionJobRecord(
@@ -344,9 +380,9 @@ class IngestionOrchestrator:
             accepted_at=now,
         )
         self.sources[source.source_id] = source
-        self.documents[document.document_id] = document
+        self.documents[document_key] = document
         if deduplication_status == DeduplicationStatus.UNIQUE:
-            self.document_versions[document_version.document_version_id] = document_version
+            self.document_versions[version_key] = document_version
         self.jobs[job.job_id] = job
         return job
 
@@ -354,7 +390,10 @@ class IngestionOrchestrator:
         self._validate_transition(job.status, next_status)
         updated_job = job.model_copy(update={"status": next_status, **updates})
         self.jobs[job.job_id] = updated_job
-        self._refresh_current_document_version(updated_job.document_id)
+        self._refresh_current_document_version(
+            updated_job.document_id,
+            environment=updated_job.environment,
+        )
         return updated_job
 
     @staticmethod
@@ -432,22 +471,34 @@ class IngestionOrchestrator:
             for job in self.jobs.values()
         )
 
-    def _is_duplicate_version(self, version: DocumentVersionRecord) -> bool:
+    def _is_duplicate_version(
+        self,
+        *,
+        environment: DeploymentEnvironment,
+        version: DocumentVersionRecord,
+    ) -> bool:
         return any(
-            existing_version.deduplication_key() == version.deduplication_key()
-            for existing_version in self.document_versions.values()
+            existing_environment == environment
+            and existing_version.deduplication_key() == version.deduplication_key()
+            for (existing_environment, _), existing_version in self.document_versions.items()
         )
 
-    def _refresh_current_document_version(self, document_id: str) -> None:
-        document = self.documents.get(document_id)
+    def _refresh_current_document_version(
+        self,
+        document_id: str,
+        *,
+        environment: DeploymentEnvironment,
+    ) -> None:
+        document_key = (environment, document_id)
+        document = self.documents.get(document_key)
         if document is None:
             return
-        active_versions = self.list_active_versions()
+        active_versions = self.list_active_versions(environment=environment)
         current_version = next(
             (version for version in active_versions if version.document_id == document_id),
             None,
         )
-        self.documents[document_id] = document.model_copy(
+        self.documents[document_key] = document.model_copy(
             update={
                 "current_version_id": None if current_version is None else current_version.document_version_id,
                 "lifecycle_status": (
@@ -462,8 +513,14 @@ class IngestionOrchestrator:
         source = self.sources.get(previous_job.source_id)
         if source is None:
             raise IngestionSourceNotFoundError(previous_job.source_id)
-        document = self.get_document(previous_job.document_id)
-        version = self.get_document_version(previous_job.document_version_id)
+        document = self.get_document(
+            previous_job.document_id,
+            environment=previous_job.environment,
+        )
+        version = self.get_document_version(
+            previous_job.document_version_id,
+            environment=previous_job.environment,
+        )
         document_source_key = None if document.source_key == source.source_key else document.source_key
         payload = IngestionVersionPayload(
             environment=previous_job.environment,

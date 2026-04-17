@@ -119,36 +119,56 @@ class RetrievalRecallRequest(BaseModel):
 
 class RetrievalIndexStore:
     def __init__(self) -> None:
-        self.documents: dict[str, DocumentRecord] = {}
-        self.document_versions: dict[str, DocumentVersionRecord] = {}
+        self.documents: dict[tuple[DeploymentEnvironment, str], DocumentRecord] = {}
+        self.document_versions: dict[tuple[DeploymentEnvironment, str], DocumentVersionRecord] = {}
         self.units: "OrderedDict[str, IndexedRetrievalUnit]" = OrderedDict()
-        self.units_by_version_level: dict[tuple[str, RetrievalUnitLevel], list[str]] = {}
-        self.build_requests: dict[str, RetrievalIndexBuildRequest] = {}
+        self.units_by_version_level: dict[tuple[DeploymentEnvironment, str, RetrievalUnitLevel], list[str]] = {}
+        self.build_requests: dict[tuple[DeploymentEnvironment, str], RetrievalIndexBuildRequest] = {}
 
     def build(self, payload: RetrievalIndexBuildRequest) -> RetrievalIndexVersionStatus:
-        self.documents[payload.document.document_id] = payload.document
-        self.document_versions[payload.version.document_version_id] = payload.version
-        self.build_requests[payload.version.document_version_id] = payload.model_copy(deep=True)
+        environment = payload.environment
+        document_version_id = payload.version.document_version_id
+        self.documents[(environment, payload.document.document_id)] = payload.document
+        self.document_versions[(environment, document_version_id)] = payload.version
+        self.build_requests[(environment, document_version_id)] = payload.model_copy(deep=True)
 
         for level in payload.target_levels:
             rebuilt_units = self._build_units_for_level(payload=payload, level=level)
             self._replace_units_for_level(
+                environment=environment,
                 document_version_id=payload.version.document_version_id,
                 level=level,
                 rebuilt_units=rebuilt_units,
             )
 
-        return self.get_version_status(payload.version.document_version_id)
+        return self.get_version_status(
+            payload.version.document_version_id,
+            environment=environment,
+        )
 
-    def get_version_status(self, document_version_id: str) -> RetrievalIndexVersionStatus:
-        version = self.document_versions.get(document_version_id)
+    def get_version_status(
+        self,
+        document_version_id: str,
+        *,
+        environment: DeploymentEnvironment | None = None,
+    ) -> RetrievalIndexVersionStatus:
+        resolved_environment = self._resolve_environment(
+            document_version_id=document_version_id,
+            environment=environment,
+        )
+        version = self.document_versions.get((resolved_environment, document_version_id))
         if version is None:
             raise RetrievalIndexNotFoundError(document_version_id)
 
-        document = self.documents[version.document_id]
+        document = self.documents[(resolved_environment, version.document_id)]
         levels: list[RetrievalIndexLevelStatus] = []
         for level in RetrievalUnitLevel:
-            unit_ids = list(self.units_by_version_level.get((document_version_id, level), []))
+            unit_ids = list(
+                self.units_by_version_level.get(
+                    (resolved_environment, document_version_id, level),
+                    [],
+                )
+            )
             levels.append(
                 RetrievalIndexLevelStatus(
                     unit_level=level,
@@ -169,25 +189,30 @@ class RetrievalIndexStore:
         *,
         environment: DeploymentEnvironment | None = None,
     ) -> list[RetrievalIndexVersionStatus]:
-        document_version_ids = list(self.document_versions)
+        version_keys = list(self.document_versions)
         if environment is not None:
-            document_version_ids = [
-                document_version_id
-                for document_version_id in document_version_ids
-                if self._version_matches_environment(
-                    document_version_id=document_version_id,
-                    environment=environment,
-                )
+            version_keys = [
+                version_key
+                for version_key in version_keys
+                if version_key[0] == environment
             ]
-        return [self.get_version_status(document_version_id) for document_version_id in document_version_ids]
+        return [
+            self.get_version_status(document_version_id, environment=version_environment)
+            for version_environment, document_version_id in version_keys
+        ]
 
     def rebuild(
         self,
         *,
         document_version_id: str,
         target_levels: list[RetrievalUnitLevel],
+        environment: DeploymentEnvironment | None = None,
     ) -> RetrievalIndexVersionStatus:
-        build_request = self.build_requests.get(document_version_id)
+        resolved_environment = self._resolve_environment(
+            document_version_id=document_version_id,
+            environment=environment,
+        )
+        build_request = self.build_requests.get((resolved_environment, document_version_id))
         if build_request is None:
             raise RetrievalIndexNotFoundError(document_version_id)
         return self.build(
@@ -197,34 +222,43 @@ class RetrievalIndexStore:
             )
         )
 
-    def environment_for_version(self, document_version_id: str) -> DeploymentEnvironment:
-        build_request = self.build_requests.get(document_version_id)
-        if build_request is not None:
-            return build_request.environment
-        for level in RetrievalUnitLevel:
-            for unit_id in self.units_by_version_level.get((document_version_id, level), []):
-                unit = self.units.get(unit_id)
-                if unit is not None:
-                    return unit.environment
-        raise RetrievalIndexNotFoundError(document_version_id)
+    def environment_for_version(
+        self,
+        document_version_id: str,
+        *,
+        environment: DeploymentEnvironment | None = None,
+    ) -> DeploymentEnvironment:
+        return self._resolve_environment(
+            document_version_id=document_version_id,
+            environment=environment,
+        )
+
+    def sync_document(
+        self,
+        *,
+        environment: DeploymentEnvironment,
+        document: DocumentRecord,
+    ) -> None:
+        self.documents[(environment, document.document_id)] = document
 
     def recall(self, payload: RetrievalRecallRequest) -> RetrievedCandidateCollection:
         query_terms = _tokenize(payload.query)
         active_version_ids = {
             document.current_version_id
-            for document in self.documents.values()
+            for (document_environment, _), document in self.documents.items()
+            if document_environment == payload.environment
             if document.current_version_id is not None
         }
         candidates: list[RetrievedCandidate] = []
 
         for level in payload.enabled_unit_levels:
-            for (document_version_id, indexed_level), unit_ids in self.units_by_version_level.items():
+            for (environment, document_version_id, indexed_level), unit_ids in self.units_by_version_level.items():
+                if environment != payload.environment:
+                    continue
                 if indexed_level != level or document_version_id not in active_version_ids:
                     continue
                 for unit_id in unit_ids:
                     unit = self.units[unit_id]
-                    if unit.environment != payload.environment:
-                        continue
                     score = _overlap_score(query_terms, unit.content)
                     if score <= 0:
                         continue
@@ -251,36 +285,52 @@ class RetrievalIndexStore:
         return RetrievedCandidateCollection(candidates=candidates[: payload.top_k])
 
     def candidate_content(self, candidate_id: str) -> str | None:
-        unit = self.units.get(candidate_id)
+        unit = self._lookup_unit(candidate_id)
         if unit is None:
             return None
         return unit.content
 
-    def _version_matches_environment(
+    def document_for_candidate(self, candidate_id: str) -> DocumentRecord | None:
+        unit = self._lookup_unit(candidate_id)
+        if unit is None:
+            return None
+        return self.documents.get((unit.environment, unit.document_id))
+
+    def _resolve_environment(
         self,
         *,
         document_version_id: str,
-        environment: DeploymentEnvironment,
-    ) -> bool:
-        for level in RetrievalUnitLevel:
-            for unit_id in self.units_by_version_level.get((document_version_id, level), []):
-                unit = self.units.get(unit_id)
-                if unit and unit.environment == environment:
-                    return True
-        return False
+        environment: DeploymentEnvironment | None,
+    ) -> DeploymentEnvironment:
+        if environment is not None:
+            version_key = (environment, document_version_id)
+            if version_key in self.document_versions or version_key in self.build_requests:
+                return environment
+            raise RetrievalIndexNotFoundError(document_version_id)
+
+        matching_environments = {
+            version_environment
+            for version_environment, version_id in self.document_versions
+            if version_id == document_version_id
+        }
+        if len(matching_environments) == 1:
+            return next(iter(matching_environments))
+        raise RetrievalIndexNotFoundError(document_version_id)
 
     def _replace_units_for_level(
         self,
         *,
+        environment: DeploymentEnvironment,
         document_version_id: str,
         level: RetrievalUnitLevel,
         rebuilt_units: list[IndexedRetrievalUnit],
     ) -> None:
-        existing_ids = self.units_by_version_level.get((document_version_id, level), [])
+        key = (environment, document_version_id, level)
+        existing_ids = self.units_by_version_level.get(key, [])
         for unit_id in existing_ids:
             self.units.pop(unit_id, None)
 
-        self.units_by_version_level[(document_version_id, level)] = [
+        self.units_by_version_level[key] = [
             unit.unit_id for unit in rebuilt_units
         ]
         for unit in rebuilt_units:
@@ -297,7 +347,10 @@ class RetrievalIndexStore:
         if level == RetrievalUnitLevel.SECTION:
             return [
                 IndexedRetrievalUnit(
-                    unit_id=f"{payload.version.document_version_id}#section:{section.section_id}",
+                    unit_id=self._scoped_unit_id(
+                        environment=payload.environment,
+                        unit_id=f"{payload.version.document_version_id}#section:{section.section_id}",
+                    ),
                     document_id=payload.document.document_id,
                     document_version_id=payload.version.document_version_id,
                     unit_level=RetrievalUnitLevel.SECTION,
@@ -317,7 +370,10 @@ class RetrievalIndexStore:
             for section in payload.sections
         )
         return IndexedRetrievalUnit(
-            unit_id=f"{payload.version.document_version_id}#document",
+            unit_id=self._scoped_unit_id(
+                environment=payload.environment,
+                unit_id=f"{payload.version.document_version_id}#document",
+            ),
             document_id=payload.document.document_id,
             document_version_id=payload.version.document_version_id,
             unit_level=RetrievalUnitLevel.DOCUMENT,
@@ -339,7 +395,10 @@ class RetrievalIndexStore:
             for index, fragment in enumerate(fragments, start=1):
                 chunk_units.append(
                     IndexedRetrievalUnit(
-                        unit_id=f"{payload.version.document_version_id}#chunk:{section.section_id}:{index}",
+                        unit_id=self._scoped_unit_id(
+                            environment=payload.environment,
+                            unit_id=f"{payload.version.document_version_id}#chunk:{section.section_id}:{index}",
+                        ),
                         document_id=payload.document.document_id,
                         document_version_id=payload.version.document_version_id,
                         unit_level=RetrievalUnitLevel.CHUNK,
@@ -349,6 +408,27 @@ class RetrievalIndexStore:
                     )
                 )
         return chunk_units
+
+    @staticmethod
+    def _scoped_unit_id(
+        *,
+        environment: DeploymentEnvironment,
+        unit_id: str,
+    ) -> str:
+        return f"{environment.value}:{unit_id}"
+
+    def _lookup_unit(self, candidate_id: str) -> IndexedRetrievalUnit | None:
+        direct_match = self.units.get(candidate_id)
+        if direct_match is not None:
+            return direct_match
+        suffix_matches = [
+            unit
+            for scoped_candidate_id, unit in self.units.items()
+            if scoped_candidate_id.endswith(f":{candidate_id}")
+        ]
+        if len(suffix_matches) == 1:
+            return suffix_matches[0]
+        return None
 
 
 def _tokenize(text: str) -> set[str]:

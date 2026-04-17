@@ -314,7 +314,7 @@
 - 备注：高风险控制面。Blocked by: BEKP-02-02, BEKP-03-04。
 
 ### BEKP-05-04 实现环境确认与隔离机制
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 5 / infra
 - 工作内容：为所有管理操作增加明确的环境隔离与环境确认机制，确保操作只作用于选定环境。该 issue 重点是操作安全，不涉及页面视觉设计。
 - 结束的验收标准：管理与运维中心 SHALL 在视图和操作层面明确区分开发、测试和生产环境； ref: openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:36-37; WHEN 运维人员执行管理操作 → THEN 系统 MUST 明确展示当前目标环境并确保操作只作用于选定环境； ref: openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:39-41; WHEN 同一类流程分别在不同环境中执行 → THEN 配置、存储和索引目标 MUST 按环境隔离且不能相互污染； ref: openspec/changes/build-enterprise-knowledge-platform/specs/platform-foundation/spec.md:28-30

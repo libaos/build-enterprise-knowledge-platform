@@ -20,11 +20,13 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
         version=app_settings.version,
         description="FastAPI modular monolith skeleton for the enterprise knowledge platform.",
     )
+    app.state.settings = app_settings
     app.state.ingestion_orchestrator = IngestionOrchestrator()
     app.state.retrieval_index = RetrievalIndexStore()
     app.state.retrieval_reranker = RetrievalReranker()
     app.state.answer_composer = RuleBasedAnswerComposer()
     app.state.operations_service = OperationsService(
+        app_settings=app_settings,
         ingestion_orchestrator=app.state.ingestion_orchestrator,
         retrieval_index=app.state.retrieval_index,
     )

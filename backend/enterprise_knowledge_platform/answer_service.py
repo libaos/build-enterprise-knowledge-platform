@@ -304,7 +304,7 @@ def _select_answer_style(
     retrieval_index: RetrievalIndexStore,
 ) -> AnswerStyle:
     cited_documents = [
-        retrieval_index.documents.get(citation.document_id)
+        retrieval_index.document_for_candidate(citation.candidate_id)
         for citation in citations
     ]
     if any(document and document.source_type == "faq-table" for document in cited_documents):
@@ -402,7 +402,7 @@ def _is_out_of_scope(
     if not permitted_departments and not permitted_classifications:
         return False
     for citation in citations:
-        document = retrieval_index.documents.get(citation.document_id)
+        document = retrieval_index.document_for_candidate(citation.candidate_id)
         if document is None:
             continue
         if permitted_departments and document.department not in permitted_departments:

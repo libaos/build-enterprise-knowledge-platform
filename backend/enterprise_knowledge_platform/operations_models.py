@@ -10,6 +10,17 @@ from .document_models import DocumentRecord, DocumentVersionRecord
 from .ingestion_models import IngestionJobRecord, RegisteredSourceDetail
 from .retrieval_index import RetrievalIndexVersionStatus
 from .retrieval_contracts import RetrievalUnitLevel
+from .settings import DeploymentEnvironment
+
+
+class OperationsEnvironmentContext(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment: DeploymentEnvironment
+    storage_target: str = Field(min_length=1)
+    index_target: str = Field(min_length=1)
+    manual_operations_enabled: bool
+    confirmation_required: bool
 
 
 class OperationsCollectionInventoryItem(BaseModel):
@@ -23,6 +34,7 @@ class OperationsCollectionInventoryItem(BaseModel):
 class OperationsCollectionInventory(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    environment_context: OperationsEnvironmentContext
     collections: list[OperationsCollectionInventoryItem] = Field(default_factory=list)
 
 
@@ -36,12 +48,14 @@ class OperationsDocumentInventoryItem(BaseModel):
 class OperationsDocumentInventory(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    environment_context: OperationsEnvironmentContext
     documents: list[OperationsDocumentInventoryItem] = Field(default_factory=list)
 
 
 class OperationsJobInventory(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    environment_context: OperationsEnvironmentContext
     jobs: list[IngestionJobRecord] = Field(default_factory=list)
 
 
@@ -65,12 +79,14 @@ class OperationsFailedJobInventoryItem(BaseModel):
 class OperationsFailedJobInventory(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    environment_context: OperationsEnvironmentContext
     failed_jobs: list[OperationsFailedJobInventoryItem] = Field(default_factory=list)
 
 
 class OperationsIndexInventory(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    environment_context: OperationsEnvironmentContext
     indexes: list[RetrievalIndexVersionStatus] = Field(default_factory=list)
 
 
@@ -92,6 +108,7 @@ class OperationsAuditRecord(BaseModel):
     action: OperationsAuditAction
     status: OperationsAuditStatus
     environment: str = Field(min_length=1)
+    confirmed_environment: str = Field(min_length=1)
     requested_by: str = Field(min_length=1)
     requested_at: datetime
     target_source_id: str | None = None
@@ -104,10 +121,26 @@ class OperationsAuditRecord(BaseModel):
 class OperationsAuditCollection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    environment_context: OperationsEnvironmentContext
     records: list[OperationsAuditRecord] = Field(default_factory=list)
 
 
-class OperationsReingestRequest(BaseModel):
+class OperationsEnvironmentConfirmationPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_environment: DeploymentEnvironment
+    confirmed_environment: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_environment_confirmation(self) -> "OperationsEnvironmentConfirmationPayload":
+        if self.confirmed_environment != self.target_environment.value:
+            raise ValueError(
+                "confirmed_environment must exactly match target_environment for manual operations."
+            )
+        return self
+
+
+class OperationsReingestRequest(OperationsEnvironmentConfirmationPayload):
     model_config = ConfigDict(extra="forbid")
 
     requested_by: str = Field(min_length=1)
@@ -125,11 +158,12 @@ class OperationsReingestRequest(BaseModel):
 class OperationsReingestResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    environment_context: OperationsEnvironmentContext
     operation: OperationsAuditRecord
     jobs: list[IngestionJobRecord] = Field(default_factory=list)
 
 
-class OperationsIndexRebuildRequest(BaseModel):
+class OperationsIndexRebuildRequest(OperationsEnvironmentConfirmationPayload):
     model_config = ConfigDict(extra="forbid")
 
     requested_by: str = Field(min_length=1)
@@ -143,11 +177,12 @@ class OperationsIndexRebuildRequest(BaseModel):
 class OperationsIndexRebuildResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    environment_context: OperationsEnvironmentContext
     operation: OperationsAuditRecord
     index_status: RetrievalIndexVersionStatus
 
 
-class OperationsDocumentControlPayload(BaseModel):
+class OperationsDocumentControlPayload(OperationsEnvironmentConfirmationPayload):
     model_config = ConfigDict(extra="forbid")
 
     requested_by: str = Field(min_length=1)
@@ -161,5 +196,6 @@ class OperationsDocumentRollbackPayload(OperationsDocumentControlPayload):
 class OperationsDocumentControlResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    environment_context: OperationsEnvironmentContext
     operation: OperationsAuditRecord
     document: DocumentRecord

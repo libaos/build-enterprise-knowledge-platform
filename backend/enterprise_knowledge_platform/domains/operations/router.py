@@ -29,7 +29,7 @@ from ...operations_models import (
     OperationsReingestRequest,
     OperationsReingestResponse,
 )
-from ...operations_service import OperationsService
+from ...operations_service import OperationsManualOperationBlockedError, OperationsService
 from ...retrieval_index import RetrievalIndexStore
 from ...retrieval_index import RetrievalIndexNotFoundError
 from ...settings import DeploymentEnvironment
@@ -88,7 +88,10 @@ def build_router() -> APIRouter:
             )
             for source in orchestrator.list_sources(environment=environment)
         ]
-        return OperationsCollectionInventory(collections=collections)
+        return OperationsCollectionInventory(
+            environment_context=_operations_service(request).environment_context(environment),
+            collections=collections,
+        )
 
     @router.get(
         "/documents",
@@ -110,7 +113,10 @@ def build_router() -> APIRouter:
             )
             for document in orchestrator.list_documents(environment=environment)
         ]
-        return OperationsDocumentInventory(documents=documents)
+        return OperationsDocumentInventory(
+            environment_context=_operations_service(request).environment_context(environment),
+            documents=documents,
+        )
 
     @router.get(
         "/jobs",
@@ -122,6 +128,7 @@ def build_router() -> APIRouter:
         request: Request,
     ) -> OperationsJobInventory:
         return OperationsJobInventory(
+            environment_context=_operations_service(request).environment_context(environment),
             jobs=_ingestion_orchestrator(request).list_jobs(environment=environment)
         )
 
@@ -160,7 +167,10 @@ def build_router() -> APIRouter:
                     ),
                 )
             )
-        return OperationsFailedJobInventory(failed_jobs=failed_jobs)
+        return OperationsFailedJobInventory(
+            environment_context=_operations_service(request).environment_context(environment),
+            failed_jobs=failed_jobs,
+        )
 
     @router.get(
         "/indexes",
@@ -172,6 +182,7 @@ def build_router() -> APIRouter:
         request: Request,
     ) -> OperationsIndexInventory:
         return OperationsIndexInventory(
+            environment_context=_operations_service(request).environment_context(environment),
             indexes=_retrieval_index(request).list_version_statuses(environment=environment)
         )
 
@@ -182,11 +193,9 @@ def build_router() -> APIRouter:
     )
     async def list_audits(
         request: Request,
-        environment: DeploymentEnvironment | None = None,
+        environment: DeploymentEnvironment,
     ) -> OperationsAuditCollection:
-        return _operations_service(request).list_audits(
-            environment=None if environment is None else environment.value
-        )
+        return _operations_service(request).list_audits(environment=environment)
 
     @router.post(
         "/reingest",
@@ -201,13 +210,21 @@ def build_router() -> APIRouter:
         try:
             operation, jobs = _operations_service(request).reingest(
                 requested_by=payload.requested_by,
+                environment=payload.target_environment,
+                confirmed_environment=payload.confirmed_environment,
                 document_id=payload.document_id,
                 source_id=payload.source_id,
                 note=payload.note,
             )
         except (IngestionDocumentNotFoundError, IngestionSourceNotFoundError) as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-        return OperationsReingestResponse(operation=operation, jobs=jobs)
+        except OperationsManualOperationBlockedError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        return OperationsReingestResponse(
+            environment_context=_operations_service(request).environment_context(payload.target_environment),
+            operation=operation,
+            jobs=jobs,
+        )
 
     @router.post(
         "/indexes/rebuild",
@@ -221,13 +238,21 @@ def build_router() -> APIRouter:
         try:
             operation, index_status = _operations_service(request).rebuild_index(
                 requested_by=payload.requested_by,
+                environment=payload.target_environment,
+                confirmed_environment=payload.confirmed_environment,
                 document_version_id=payload.document_version_id,
                 target_levels=payload.target_levels,
                 note=payload.note,
             )
         except RetrievalIndexNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-        return OperationsIndexRebuildResponse(operation=operation, index_status=index_status)
+        except OperationsManualOperationBlockedError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        return OperationsIndexRebuildResponse(
+            environment_context=_operations_service(request).environment_context(payload.target_environment),
+            operation=operation,
+            index_status=index_status,
+        )
 
     @router.post(
         "/documents/{document_id}/offline",
@@ -242,12 +267,20 @@ def build_router() -> APIRouter:
         try:
             operation, document = _operations_service(request).offline_document(
                 requested_by=payload.requested_by,
+                environment=payload.target_environment,
+                confirmed_environment=payload.confirmed_environment,
                 document_id=document_id,
                 note=payload.note,
             )
         except IngestionDocumentNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-        return OperationsDocumentControlResponse(operation=operation, document=document)
+        except OperationsManualOperationBlockedError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        return OperationsDocumentControlResponse(
+            environment_context=_operations_service(request).environment_context(payload.target_environment),
+            operation=operation,
+            document=document,
+        )
 
     @router.post(
         "/documents/{document_id}/rollback",
@@ -262,12 +295,20 @@ def build_router() -> APIRouter:
         try:
             operation, document = _operations_service(request).rollback_document_version(
                 requested_by=payload.requested_by,
+                environment=payload.target_environment,
+                confirmed_environment=payload.confirmed_environment,
                 document_id=document_id,
                 document_version_id=payload.target_document_version_id,
                 note=payload.note,
             )
         except (IngestionDocumentNotFoundError, IngestionDocumentVersionNotFoundError) as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-        return OperationsDocumentControlResponse(operation=operation, document=document)
+        except OperationsManualOperationBlockedError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+        return OperationsDocumentControlResponse(
+            environment_context=_operations_service(request).environment_context(payload.target_environment),
+            operation=operation,
+            document=document,
+        )
 
     return router

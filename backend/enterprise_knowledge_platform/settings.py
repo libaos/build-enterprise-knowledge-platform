@@ -24,6 +24,21 @@ def _parse_domain_list(raw_value: str | None, *, default: frozenset[str]) -> fro
     return values or default
 
 
+def _parse_environment_list(
+    raw_value: str | None,
+    *,
+    default: frozenset[DeploymentEnvironment],
+) -> frozenset[DeploymentEnvironment]:
+    if raw_value is None:
+        return default
+    values = frozenset(
+        DeploymentEnvironment(part.strip())
+        for part in raw_value.split(",")
+        if part.strip()
+    )
+    return values or default
+
+
 @dataclass(frozen=True, slots=True)
 class EnvironmentTargets:
     environment: DeploymentEnvironment
@@ -79,6 +94,12 @@ class AppSettings:
     environment: DeploymentEnvironment = DeploymentEnvironment.DEVELOPMENT
     enabled_domains: frozenset[str] = field(default_factory=lambda: DOMAIN_NAME_SET)
     preview_domains: frozenset[str] = field(default_factory=frozenset)
+    manual_operation_environments: frozenset[DeploymentEnvironment] = field(
+        default_factory=lambda: frozenset(DeploymentEnvironment)
+    )
+    manual_operation_confirmation_environments: frozenset[DeploymentEnvironment] = field(
+        default_factory=lambda: frozenset(DeploymentEnvironment)
+    )
     config_source: str = "defaults"
     targets: EnvironmentTargets | None = None
     api_prefix: str = "/api/v1"
@@ -121,6 +142,20 @@ class AppSettings:
     def for_environment(cls, environment: DeploymentEnvironment) -> "AppSettings":
         return cls(environment=environment)
 
+    def targets_for_environment(self, environment: DeploymentEnvironment) -> EnvironmentTargets:
+        if environment == self.environment:
+            return self.targets
+        return EnvironmentTargets.for_environment(
+            environment,
+            config_source=self.config_source,
+        )
+
+    def is_manual_operation_enabled(self, environment: DeploymentEnvironment) -> bool:
+        return environment in self.manual_operation_environments
+
+    def requires_manual_operation_confirmation(self, environment: DeploymentEnvironment) -> bool:
+        return environment in self.manual_operation_confirmation_environments
+
     @classmethod
     def from_env(cls) -> "AppSettings":
         return cls.from_mapping(os.environ)
@@ -137,6 +172,14 @@ class AppSettings:
             values.get("EKP_PREVIEW_DOMAINS"),
             default=frozenset(),
         )
+        manual_operation_environments = _parse_environment_list(
+            values.get("EKP_MANUAL_OPERATION_ENVIRONMENTS"),
+            default=frozenset(DeploymentEnvironment),
+        )
+        manual_operation_confirmation_environments = _parse_environment_list(
+            values.get("EKP_MANUAL_OPERATION_CONFIRMATION_ENVIRONMENTS"),
+            default=frozenset(DeploymentEnvironment),
+        )
         targets = EnvironmentTargets.for_environment(
             environment,
             config_source=config_source,
@@ -147,6 +190,8 @@ class AppSettings:
             environment=environment,
             enabled_domains=enabled_domains,
             preview_domains=preview_domains,
+            manual_operation_environments=manual_operation_environments,
+            manual_operation_confirmation_environments=manual_operation_confirmation_environments,
             config_source=config_source,
             targets=targets,
         )
