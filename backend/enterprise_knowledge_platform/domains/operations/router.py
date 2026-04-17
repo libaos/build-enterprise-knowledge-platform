@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request, status
 
 from ...contracts import DomainCapability
+from ...evaluation_store import EvaluationStore
 from ...ingestion_orchestrator import (
     IngestionDocumentNotFoundError,
     IngestionDocumentVersionNotFoundError,
@@ -17,15 +18,20 @@ from ...operations_models import (
     OperationsDocumentRollbackPayload,
     OperationsCollectionInventory,
     OperationsCollectionInventoryItem,
+    OperationsEvaluationHistory,
+    OperationsEvaluationHistoryItem,
+    OperationsBadCaseCollection,
     OperationsDocumentInventory,
     OperationsDocumentInventoryItem,
     OperationsFailedJobInventory,
     OperationsFailedJobInventoryItem,
     OperationsFailureRecoveryContext,
     OperationsIndexInventory,
+    OperationsIngestionTraceResponse,
     OperationsIndexRebuildRequest,
     OperationsIndexRebuildResponse,
     OperationsJobInventory,
+    OperationsQueryTraceResponse,
     OperationsReingestRequest,
     OperationsReingestResponse,
 )
@@ -33,6 +39,7 @@ from ...operations_service import OperationsManualOperationBlockedError, Operati
 from ...retrieval_index import RetrievalIndexStore
 from ...retrieval_index import RetrievalIndexNotFoundError
 from ...settings import DeploymentEnvironment
+from ...trace_store import IngestionTraceNotFoundError, QueryTraceNotFoundError, TraceStore
 
 
 def _ingestion_orchestrator(request: Request) -> IngestionOrchestrator:
@@ -45,6 +52,14 @@ def _retrieval_index(request: Request) -> RetrievalIndexStore:
 
 def _operations_service(request: Request) -> OperationsService:
     return request.app.state.operations_service
+
+
+def _evaluation_store(request: Request) -> EvaluationStore:
+    return request.app.state.evaluation_store
+
+
+def _trace_store(request: Request) -> TraceStore:
+    return request.app.state.trace_store
 
 
 def build_router() -> APIRouter:
@@ -184,6 +199,68 @@ def build_router() -> APIRouter:
         return OperationsIndexInventory(
             environment_context=_operations_service(request).environment_context(environment),
             indexes=_retrieval_index(request).list_version_statuses(environment=environment)
+        )
+
+    @router.get(
+        "/traces/query/{trace_id}",
+        response_model=OperationsQueryTraceResponse,
+        summary="Fetch a persisted query trace with retrieval evidence and answer-chain context",
+    )
+    async def get_query_trace(trace_id: str, request: Request) -> OperationsQueryTraceResponse:
+        try:
+            record = _trace_store(request).get_query_trace(trace_id)
+        except QueryTraceNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        return OperationsQueryTraceResponse(record=record)
+
+    @router.get(
+        "/traces/ingestion/{job_id}",
+        response_model=OperationsIngestionTraceResponse,
+        summary="Fetch a persisted ingestion trace for one job",
+    )
+    async def get_ingestion_trace(job_id: str, request: Request) -> OperationsIngestionTraceResponse:
+        try:
+            record = _trace_store(request).get_ingestion_trace(job_id)
+        except IngestionTraceNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        return OperationsIngestionTraceResponse(record=record)
+
+    @router.get(
+        "/bad-cases",
+        response_model=OperationsBadCaseCollection,
+        summary="List persisted bad cases and optionally filter by originating evaluation run",
+    )
+    async def list_bad_cases(
+        request: Request,
+        originating_run_id: str | None = None,
+    ) -> OperationsBadCaseCollection:
+        return OperationsBadCaseCollection(
+            bad_cases=_evaluation_store(request).list_bad_cases(
+                originating_run_id=originating_run_id,
+            )
+        )
+
+    @router.get(
+        "/evaluations/runs",
+        response_model=OperationsEvaluationHistory,
+        summary="List persisted evaluation runs with their metric result history",
+    )
+    async def list_evaluation_runs(
+        request: Request,
+        run_id: str | None = None,
+    ) -> OperationsEvaluationHistory:
+        store = _evaluation_store(request)
+        runs = store.list_runs()
+        if run_id is not None:
+            runs = [run for run in runs if run.run_id == run_id]
+        return OperationsEvaluationHistory(
+            history=[
+                OperationsEvaluationHistoryItem(
+                    run=run,
+                    metric_results=store.list_metric_results(run_id=run.run_id),
+                )
+                for run in runs
+            ]
         )
 
     @router.get(

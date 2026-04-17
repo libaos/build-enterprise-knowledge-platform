@@ -11,6 +11,7 @@ from .operations_service import OperationsService
 from .retrieval_index import RetrievalIndexStore
 from .retrieval_rerank import RetrievalReranker
 from .settings import AppSettings
+from .trace_store import TraceStore
 from .tracing import register_trace_middleware
 
 
@@ -27,6 +28,7 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
     app.state.retrieval_reranker = RetrievalReranker()
     app.state.answer_composer = RuleBasedAnswerComposer()
     app.state.evaluation_store = EvaluationStore()
+    app.state.trace_store = TraceStore()
     app.state.operations_service = OperationsService(
         app_settings=app_settings,
         ingestion_orchestrator=app.state.ingestion_orchestrator,

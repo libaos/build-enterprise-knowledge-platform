@@ -7,10 +7,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from pydantic import model_validator
 
 from .document_models import DocumentRecord, DocumentVersionRecord
+from .evaluation_models import BadCaseRecord, EvaluationMetricResultRecord, EvaluationRunRecord
 from .ingestion_models import IngestionJobRecord, RegisteredSourceDetail
 from .retrieval_index import RetrievalIndexVersionStatus
 from .retrieval_contracts import RetrievalUnitLevel
 from .settings import DeploymentEnvironment
+from .trace_models import IngestionTraceRecord, QueryTraceRecord
 
 
 class OperationsEnvironmentContext(BaseModel):
@@ -88,6 +90,37 @@ class OperationsIndexInventory(BaseModel):
 
     environment_context: OperationsEnvironmentContext
     indexes: list[RetrievalIndexVersionStatus] = Field(default_factory=list)
+
+
+class OperationsQueryTraceResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    record: QueryTraceRecord
+
+
+class OperationsIngestionTraceResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    record: IngestionTraceRecord
+
+
+class OperationsBadCaseCollection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bad_cases: list[BadCaseRecord] = Field(default_factory=list)
+
+
+class OperationsEvaluationHistoryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run: EvaluationRunRecord
+    metric_results: list[EvaluationMetricResultRecord] = Field(default_factory=list)
+
+
+class OperationsEvaluationHistory(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    history: list[OperationsEvaluationHistoryItem] = Field(default_factory=list)
 
 
 class OperationsAuditAction(StrEnum):

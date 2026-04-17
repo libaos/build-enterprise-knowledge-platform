@@ -16,6 +16,7 @@ from ...answer_service import (
 from ...contracts import DomainCapability
 from ...retrieval_index import RetrievalIndexStore
 from ...retrieval_rerank import RetrievalReranker
+from ...trace_store import TraceStore
 
 
 def _retrieval_index(request: Request) -> RetrievalIndexStore:
@@ -28,6 +29,10 @@ def _retrieval_reranker(request: Request) -> RetrievalReranker:
 
 def _answer_composer(request: Request) -> RuleBasedAnswerComposer:
     return request.app.state.answer_composer
+
+
+def _trace_store(request: Request) -> TraceStore:
+    return request.app.state.trace_store
 
 
 def build_router() -> APIRouter:
@@ -72,6 +77,7 @@ def build_router() -> APIRouter:
         return build_retrieval_only_answer(
             payload,
             retrieval_index=_retrieval_index(request),
+            trace_store=_trace_store(request),
         )
 
     @router.post(
@@ -88,6 +94,7 @@ def build_router() -> APIRouter:
             retrieval_index=_retrieval_index(request),
             retrieval_reranker=_retrieval_reranker(request),
             answer_composer=_answer_composer(request),
+            trace_store=_trace_store(request),
         )
 
     return router

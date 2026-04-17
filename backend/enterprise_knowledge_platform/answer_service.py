@@ -15,6 +15,7 @@ from .retrieval_rerank import RetrievalRerankRequest, RetrievalReranker
 from .retrieval_contracts import RetrievalUnitLevel
 from .retrieval_index import RetrievalIndexStore, RetrievalRecallRequest
 from .settings import DeploymentEnvironment
+from .trace_store import TraceStore
 
 
 DEFAULT_MIN_RETRIEVAL_CONFIDENCE = 0.15
@@ -103,6 +104,7 @@ def build_retrieval_only_answer(
     payload: RetrievalOnlyAnswerRequest,
     *,
     retrieval_index: RetrievalIndexStore,
+    trace_store: TraceStore | None = None,
 ) -> StructuredAnswerResponse:
     recalled_candidates = retrieval_index.recall(
         RetrievalRecallRequest(
@@ -127,6 +129,7 @@ def build_retrieval_only_answer(
         for candidate in recalled_candidates
     ]
 
+    response: StructuredAnswerResponse
     if citations:
         refusal_reason = _evaluate_refusal(
             retrieval_index=retrieval_index,
@@ -137,7 +140,7 @@ def build_retrieval_only_answer(
             permitted_classifications=payload.safety_policy.permitted_classifications,
         )
         if refusal_reason is not None:
-            return StructuredAnswerResponse(
+            response = StructuredAnswerResponse(
                 mode=AnswerMode.RETRIEVAL_ONLY,
                 answer_supported=False,
                 confidence=max(candidate.score for candidate in recalled_candidates),
@@ -149,31 +152,42 @@ def build_retrieval_only_answer(
                     retrieval_trace_id=payload.trace_id,
                 ),
             )
-        return StructuredAnswerResponse(
+        else:
+            response = StructuredAnswerResponse(
+                mode=AnswerMode.RETRIEVAL_ONLY,
+                answer_supported=True,
+                confidence=max(candidate.score for candidate in recalled_candidates),
+                answer_text=None,
+                citations=citations,
+                refusal_reason=None,
+                trace=AnswerTraceReference(
+                    trace_id=payload.trace_id,
+                    retrieval_trace_id=payload.trace_id,
+                ),
+            )
+    else:
+        response = StructuredAnswerResponse(
             mode=AnswerMode.RETRIEVAL_ONLY,
-            answer_supported=True,
-            confidence=max(candidate.score for candidate in recalled_candidates),
+            answer_supported=False,
+            confidence=0.0,
             answer_text=None,
-            citations=citations,
-            refusal_reason=None,
+            citations=[],
+            refusal_reason="No structured evidence is available for the current retrieval-only request.",
             trace=AnswerTraceReference(
                 trace_id=payload.trace_id,
                 retrieval_trace_id=payload.trace_id,
             ),
         )
-
-    return StructuredAnswerResponse(
-        mode=AnswerMode.RETRIEVAL_ONLY,
-        answer_supported=False,
-        confidence=0.0,
-        answer_text=None,
-        citations=[],
-        refusal_reason="No structured evidence is available for the current retrieval-only request.",
-        trace=AnswerTraceReference(
+    if trace_store is not None:
+        trace_store.record_query_trace(
             trace_id=payload.trace_id,
-            retrieval_trace_id=payload.trace_id,
-        ),
-    )
+            environment=payload.environment,
+            query=payload.query,
+            response=response,
+            retrieved_candidates=recalled_candidates,
+            reranked_candidates=[],
+        )
+    return response
 
 
 def build_retrieval_generation_answer(
@@ -182,6 +196,7 @@ def build_retrieval_generation_answer(
     retrieval_index: RetrievalIndexStore,
     retrieval_reranker: RetrievalReranker,
     answer_composer: RuleBasedAnswerComposer,
+    trace_store: TraceStore | None = None,
 ) -> StructuredAnswerResponse:
     recalled_candidates = retrieval_index.recall(
         RetrievalRecallRequest(
@@ -193,7 +208,7 @@ def build_retrieval_generation_answer(
         )
     ).candidates
     if not recalled_candidates:
-        return StructuredAnswerResponse(
+        response = StructuredAnswerResponse(
             mode=AnswerMode.RETRIEVAL_GENERATION,
             answer_supported=False,
             confidence=0.0,
@@ -205,6 +220,16 @@ def build_retrieval_generation_answer(
                 retrieval_trace_id=payload.trace_id,
             ),
         )
+        if trace_store is not None:
+            trace_store.record_query_trace(
+                trace_id=payload.trace_id,
+                environment=payload.environment,
+                query=payload.query,
+                response=response,
+                retrieved_candidates=[],
+                reranked_candidates=[],
+            )
+        return response
 
     reranked = retrieval_reranker.rerank(
         RetrievalRerankRequest(
@@ -241,7 +266,7 @@ def build_retrieval_generation_answer(
         permitted_classifications=payload.safety_policy.permitted_classifications,
     )
     if refusal_reason is not None:
-        return StructuredAnswerResponse(
+        response = StructuredAnswerResponse(
             mode=AnswerMode.RETRIEVAL_GENERATION,
             answer_supported=False,
             confidence=round(top_confidence, 6),
@@ -253,6 +278,16 @@ def build_retrieval_generation_answer(
                 retrieval_trace_id=payload.trace_id,
             ),
         )
+        if trace_store is not None:
+            trace_store.record_query_trace(
+                trace_id=payload.trace_id,
+                environment=payload.environment,
+                query=payload.query,
+                response=response,
+                retrieved_candidates=recalled_candidates,
+                reranked_candidates=reranked.candidates,
+            )
+        return response
 
     try:
         composed_answer = answer_composer.compose(
@@ -273,9 +308,10 @@ def build_retrieval_generation_answer(
                 safety_policy=payload.safety_policy,
             ),
             retrieval_index=retrieval_index,
+            trace_store=trace_store,
         )
 
-    return StructuredAnswerResponse(
+    response = StructuredAnswerResponse(
         mode=AnswerMode.RETRIEVAL_GENERATION,
         answer_supported=True,
         confidence=round(top_confidence, 6),
@@ -288,6 +324,16 @@ def build_retrieval_generation_answer(
             retrieval_trace_id=payload.trace_id,
         ),
     )
+    if trace_store is not None:
+        trace_store.record_query_trace(
+            trace_id=payload.trace_id,
+            environment=payload.environment,
+            query=payload.query,
+            response=response,
+            retrieved_candidates=recalled_candidates,
+            reranked_candidates=reranked.candidates,
+        )
+    return response
 
 
 def _candidate_excerpt(content: str | None) -> str:

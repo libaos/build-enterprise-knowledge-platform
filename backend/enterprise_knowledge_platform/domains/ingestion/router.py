@@ -17,6 +17,7 @@ from ...ingestion_orchestrator import (
     IngestionSourceRegistrationError,
     IngestionStateTransitionError,
 )
+from ...trace_store import TraceStore
 from ...ingestion_models import (
     DirectorySourceRegistrationPayload,
     IncrementalSyncRequest,
@@ -86,6 +87,10 @@ def _orchestrator(request: Request) -> IngestionOrchestrator:
     return request.app.state.ingestion_orchestrator
 
 
+def _trace_store(request: Request) -> TraceStore:
+    return request.app.state.trace_store
+
+
 def build_router() -> APIRouter:
     router = APIRouter(tags=["ingestion"])
 
@@ -119,6 +124,10 @@ def build_router() -> APIRouter:
             job = _orchestrator(request).enqueue_manual_upload(payload)
         except IngestionStateTransitionError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        _trace_store(request).record_ingestion_event(
+            trace_id=request.state.trace_id,
+            job=job,
+        )
         return IngestionJobResponse(job=job)
 
     @router.post(
@@ -179,6 +188,11 @@ def build_router() -> APIRouter:
             )
         except IngestionSourceNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown ingestion source '{source_id}'.") from exc
+        for job in jobs:
+            _trace_store(request).record_ingestion_event(
+                trace_id=request.state.trace_id,
+                job=job,
+            )
         return IncrementalSyncResponse(
             source=source,
             jobs=jobs,
@@ -227,6 +241,10 @@ def build_router() -> APIRouter:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown ingestion job '{job_id}'.") from exc
         except IngestionStateTransitionError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        _trace_store(request).record_ingestion_event(
+            trace_id=request.state.trace_id,
+            job=job,
+        )
         return IngestionJobResponse(job=job)
 
     @router.post(
@@ -245,6 +263,10 @@ def build_router() -> APIRouter:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown ingestion job '{job_id}'.") from exc
         except IngestionStateTransitionError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        _trace_store(request).record_ingestion_event(
+            trace_id=request.state.trace_id,
+            job=job,
+        )
         return IngestionJobResponse(job=job)
 
     @router.post(
@@ -262,6 +284,10 @@ def build_router() -> APIRouter:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown ingestion job '{job_id}'.") from exc
         except IngestionStateTransitionError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        _trace_store(request).record_ingestion_event(
+            trace_id=request.state.trace_id,
+            job=job,
+        )
         return IngestionJobResponse(job=job)
 
     @router.post(
@@ -276,6 +302,10 @@ def build_router() -> APIRouter:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown ingestion job '{job_id}'.") from exc
         except IngestionStateTransitionError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        _trace_store(request).record_ingestion_event(
+            trace_id=request.state.trace_id,
+            job=job,
+        )
         return IngestionJobResponse(job=job)
 
     return router

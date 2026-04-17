@@ -288,7 +288,7 @@
 - 备注：Blocked by: BEKP-01-04, BEKP-02-02。
 
 ### BEKP-05-02 实现 trace、bad case 与评估历史查询 API
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 5 / backend
 - 工作内容：实现 query traces、ingestion traces、bad cases 和评估历史的查询 API，支持按 trace 或运行记录回看问题。该 issue 不做人工干预动作。
 - 结束的验收标准：管理与运维中心 SHALL 暴露 query traces、ingestion traces、bad cases 和评估历史； ref: openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:14-15; WHEN 运维人员排查一次有问题的回答 → THEN 控制台 MUST 提供对应的 query trace、检索证据和回答链路上下文； ref: openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:17-19; WHEN 运维人员查看系统质量变化 → THEN 控制台 MUST 展示历史评估运行和对应结果； ref: openspec/changes/build-enterprise-knowledge-platform/specs/operations-console/spec.md:21-23
