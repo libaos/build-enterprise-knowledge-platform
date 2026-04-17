@@ -28,7 +28,7 @@
 ## 逐条执行清单
 
 ### BEKP-01-01 创建 FastAPI 模块化单体骨架
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 1 / backend
 - 工作内容：创建统一的 FastAPI 应用入口，并把 ingestion、retrieval、answer、operations、evaluation 组织成领域模块。该 issue 只负责模块化单体骨架，不拆分微服务，也不保留脚本式临时入口。
 - 结束的验收标准：WHEN 客户端需要接入摄取、检索、问答、运维或评估能力 → THEN 系统通过文档化 FastAPI 接口提供能力而不是零散脚本； ref: openspec/changes/build-enterprise-knowledge-platform/specs/platform-foundation/spec.md:6-8; 平台后端 SHALL 通过 FastAPI 统一暴露上述能力并保持一致 API 风格与请求校验； ref: openspec/changes/build-enterprise-knowledge-platform/specs/platform-foundation/spec.md:3-4
