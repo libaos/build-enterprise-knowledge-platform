@@ -15,6 +15,7 @@ from ...evaluation_executor import (
     EvaluationExecutionResponse,
     execute_evaluation_run,
 )
+from ...evaluation_failure_attribution import BadCaseAttributionReport, attribute_bad_case
 from ...evaluation_models import BadCaseRecord, BadCaseRegistration
 from ...evaluation_store import BadCaseNotFoundError
 from ...evaluation_store import EvaluationStore
@@ -106,6 +107,21 @@ def build_router():
             )
         except BadCaseNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    @router.get(
+        "/bad-cases/{bad_case_id}/attribution",
+        response_model=BadCaseAttributionReport,
+        summary="Explain whether a persisted bad case came from retrieval, generation, or both",
+    )
+    async def get_bad_case_attribution(
+        bad_case_id: str,
+        request: Request,
+    ) -> BadCaseAttributionReport:
+        try:
+            bad_case = _evaluation_store(request).get_bad_case(bad_case_id)
+        except BadCaseNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        return attribute_bad_case(bad_case)
 
     @router.post(
         "/bad-cases/{bad_case_id}/replays",

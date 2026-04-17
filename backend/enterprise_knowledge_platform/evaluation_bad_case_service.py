@@ -10,6 +10,7 @@ from .answer_service import (
     build_retrieval_generation_answer,
 )
 from .document_models import DocumentReference
+from .evaluation_failure_attribution import attribute_failure_context
 from .evaluation_models import (
     BAD_CASE_ID_PATTERN,
     BAD_CASE_REPLAY_ID_PATTERN,
@@ -52,6 +53,18 @@ def create_bad_case(
     *,
     evaluation_store: EvaluationStore,
 ) -> BadCaseRecord:
+    if payload.failure_origin_hint is None:
+        report = attribute_failure_context(
+            expected_refs=payload.expected_document_refs,
+            actual_refs=payload.actual_citation_refs,
+            expected_answer=payload.expected_answer,
+            actual_answer_summary=payload.actual_answer_summary,
+            question_type=payload.question_type,
+            answer_supported=payload.answer_supported,
+            refusal_observed=payload.refusal_observed,
+            execution_error=payload.execution_error,
+        )
+        payload = payload.model_copy(update={"failure_origin_hint": report.failure_origin})
     return evaluation_store.record_bad_case(payload)
 
 

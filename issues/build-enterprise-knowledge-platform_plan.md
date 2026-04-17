@@ -366,7 +366,7 @@
 - 备注：Blocked by: BEKP-05-02, BEKP-06-01。
 
 ### BEKP-06-04 实现检索错误与生成错误归因
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 6 / backend
 - 工作内容：实现检索错误与生成错误的失败归因，并支持混合错误标记。该 issue 只做归因逻辑与结果结构，不负责策略修复。
 - 结束的验收标准：评估与质量中心 SHALL 区分检索错误和生成错误； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:32-33; WHEN 某个案例在评估中失败 → THEN 系统 MUST 支持把该失败归因为检索问题、生成问题或混合问题； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:35-37
