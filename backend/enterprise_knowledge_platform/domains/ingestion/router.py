@@ -9,7 +9,15 @@ from ...ingestion_models import DeduplicationStatus, IngestionJobRecord, Ingesti
 from ...ingestion_orchestrator import (
     IngestionNotFoundError,
     IngestionOrchestrator,
+    IngestionSourceNotFoundError,
+    IngestionSourceRegistrationError,
     IngestionStateTransitionError,
+)
+from ...ingestion_models import (
+    DirectorySourceRegistrationPayload,
+    IncrementalSyncRequest,
+    RegisteredSourceDetail,
+    ScheduledSourceRegistrationPayload,
 )
 
 
@@ -29,6 +37,26 @@ class ActiveDocumentVersionCollection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     versions: list[DocumentVersionRecord]
+
+
+class RegisteredSourceResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: RegisteredSourceDetail
+
+
+class RegisteredSourceCollection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sources: list[RegisteredSourceDetail]
+
+
+class IncrementalSyncResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: RegisteredSourceDetail
+    jobs: list[IngestionJobRecord]
+    skipped_document_source_keys: list[str]
 
 
 class IngestionFailurePayload(BaseModel):
@@ -80,6 +108,70 @@ def build_router() -> APIRouter:
         except IngestionStateTransitionError as exc:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
         return IngestionJobResponse(job=job)
+
+    @router.post(
+        "/sources/directory-sync",
+        response_model=RegisteredSourceResponse,
+        status_code=status.HTTP_201_CREATED,
+        summary="Register a directory-scanned ingestion source",
+    )
+    async def register_directory_source(
+        payload: DirectorySourceRegistrationPayload,
+        request: Request,
+    ) -> RegisteredSourceResponse:
+        try:
+            source = _orchestrator(request).register_directory_source(payload)
+        except IngestionSourceRegistrationError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        return RegisteredSourceResponse(source=source)
+
+    @router.post(
+        "/sources/scheduled-sync",
+        response_model=RegisteredSourceResponse,
+        status_code=status.HTTP_201_CREATED,
+        summary="Register a scheduled-sync ingestion source",
+    )
+    async def register_scheduled_source(
+        payload: ScheduledSourceRegistrationPayload,
+        request: Request,
+    ) -> RegisteredSourceResponse:
+        try:
+            source = _orchestrator(request).register_scheduled_source(payload)
+        except IngestionSourceRegistrationError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        return RegisteredSourceResponse(source=source)
+
+    @router.get(
+        "/sources",
+        response_model=RegisteredSourceCollection,
+        summary="List registered ingestion sources",
+    )
+    async def list_sources(request: Request) -> RegisteredSourceCollection:
+        return RegisteredSourceCollection(sources=_orchestrator(request).list_sources())
+
+    @router.post(
+        "/sources/{source_id}/incremental-sync",
+        response_model=IncrementalSyncResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+        summary="Queue incremental updates for a registered ingestion source",
+    )
+    async def queue_incremental_sync(
+        source_id: str,
+        payload: IncrementalSyncRequest,
+        request: Request,
+    ) -> IncrementalSyncResponse:
+        try:
+            source, jobs, skipped_document_source_keys = _orchestrator(request).enqueue_incremental_sync(
+                source_id,
+                payload,
+            )
+        except IngestionSourceNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown ingestion source '{source_id}'.") from exc
+        return IncrementalSyncResponse(
+            source=source,
+            jobs=jobs,
+            skipped_document_source_keys=skipped_document_source_keys,
+        )
 
     @router.get(
         "/jobs",

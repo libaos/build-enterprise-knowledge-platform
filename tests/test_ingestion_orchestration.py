@@ -40,6 +40,27 @@ def build_variant_payload(
     return payload
 
 
+def build_incremental_change(
+    *,
+    document_source_key: str,
+    title: str,
+    version_label: str,
+    effective_at: str | None = None,
+) -> dict[str, object]:
+    payload = build_manual_upload_payload()
+    return {
+        "document_source_key": document_source_key,
+        "title": title,
+        "version_label": version_label,
+        "effective_at": effective_at or payload["effective_at"],
+        "expires_at": payload["expires_at"],
+        "owner": payload["owner"],
+        "department": payload["department"],
+        "classification": payload["classification"],
+        "lifecycle_status": payload["lifecycle_status"],
+    }
+
+
 def test_manual_upload_creates_a_queryable_queued_job() -> None:
     client = TestClient(create_app())
 
@@ -167,6 +188,154 @@ def test_duplicate_submissions_are_marked_and_do_not_create_extra_active_version
     assert len(active_versions) == 1
     assert len(jobs) == 2
     assert {job["deduplication_status"] for job in jobs} == {"unique", "duplicate"}
+
+
+def test_directory_registrations_and_incremental_sync_only_queue_new_or_changed_documents() -> None:
+    client = TestClient(create_app())
+    registration = client.post(
+        "/api/v1/ingestion/sources/directory-sync",
+        json={
+            "environment": "dev",
+            "source_type": "internal-wiki",
+            "source_key": "wiki/security",
+            "sync_cursor": "scan-000",
+        },
+    )
+
+    assert registration.status_code == 201
+    registered_source = registration.json()["source"]
+    source_id = registered_source["source"]["source_id"]
+    assert registered_source["source"]["workflow_kind"] == "directory_sync"
+    assert registered_source["sync_cursor"] == "scan-000"
+
+    first_sync = client.post(
+        f"/api/v1/ingestion/sources/{source_id}/incremental-sync",
+        json={
+            "sync_cursor": "scan-001",
+            "changes": [
+                build_incremental_change(
+                    document_source_key="wiki/security/password-policy.md",
+                    title="Password Policy",
+                    version_label="v1",
+                )
+            ],
+        },
+    )
+
+    assert first_sync.status_code == 202
+    first_job = first_sync.json()["jobs"][0]
+    client.post(f"/api/v1/ingestion/jobs/{first_job['job_id']}/start")
+    client.post(f"/api/v1/ingestion/jobs/{first_job['job_id']}/succeed", json={"deduplication_status": "unique"})
+
+    second_sync = client.post(
+        f"/api/v1/ingestion/sources/{source_id}/incremental-sync",
+        json={
+            "sync_cursor": "scan-002",
+            "changes": [
+                build_incremental_change(
+                    document_source_key="wiki/security/password-policy.md",
+                    title="Password Policy",
+                    version_label="v1",
+                ),
+                build_incremental_change(
+                    document_source_key="wiki/security/vpn-access.md",
+                    title="VPN Access",
+                    version_label="v1",
+                ),
+            ],
+        },
+    )
+
+    assert second_sync.status_code == 202
+    second_body = second_sync.json()
+    assert len(second_body["jobs"]) == 1
+    assert second_body["skipped_document_source_keys"] == ["wiki/security/password-policy.md"]
+    assert second_body["source"]["sync_cursor"] == "scan-002"
+
+    third_sync = client.post(
+        f"/api/v1/ingestion/sources/{source_id}/incremental-sync",
+        json={
+            "sync_cursor": "scan-003",
+            "changes": [
+                build_incremental_change(
+                    document_source_key="wiki/security/password-policy.md",
+                    title="Password Policy",
+                    version_label="v2",
+                )
+            ],
+        },
+    )
+
+    assert third_sync.status_code == 202
+    assert len(third_sync.json()["jobs"]) == 1
+
+    jobs = client.get("/api/v1/ingestion/jobs").json()["jobs"]
+
+    assert len(jobs) == 3
+    assert {job["source_id"] for job in jobs} == {source_id}
+    assert {job["workflow_kind"] for job in jobs} == {"incremental_sync"}
+
+
+def test_scheduled_sync_registrations_remain_environment_isolated() -> None:
+    client = TestClient(create_app())
+    dev_registration = client.post(
+        "/api/v1/ingestion/sources/scheduled-sync",
+        json={
+            "environment": "dev",
+            "source_type": "internal-wiki",
+            "source_key": "wiki/hr",
+            "schedule": "0 * * * *",
+        },
+    )
+    test_registration = client.post(
+        "/api/v1/ingestion/sources/scheduled-sync",
+        json={
+            "environment": "test",
+            "source_type": "internal-wiki",
+            "source_key": "wiki/hr",
+            "schedule": "0 * * * *",
+        },
+    )
+
+    assert dev_registration.status_code == 201
+    assert test_registration.status_code == 201
+    dev_source_id = dev_registration.json()["source"]["source"]["source_id"]
+    test_source_id = test_registration.json()["source"]["source"]["source_id"]
+    assert dev_source_id != test_source_id
+
+    listed_sources = client.get("/api/v1/ingestion/sources")
+
+    assert listed_sources.status_code == 200
+    sources = listed_sources.json()["sources"]
+    assert {source["source"]["source_id"] for source in sources} == {dev_source_id, test_source_id}
+    assert {source["source"]["workflow_kind"] for source in sources} == {"scheduled_sync"}
+
+    sync_response = client.post(
+        f"/api/v1/ingestion/sources/{test_source_id}/incremental-sync",
+        json={
+            "sync_cursor": "sync-001",
+            "changes": [
+                build_incremental_change(
+                    document_source_key="wiki/hr/benefits.md",
+                    title="Benefits",
+                    version_label="v1",
+                )
+            ],
+        },
+    )
+
+    assert sync_response.status_code == 202
+    queued_job = sync_response.json()["jobs"][0]
+    assert queued_job["environment"] == "test"
+
+    sources_after_sync = {
+        source["source"]["source_id"]: source
+        for source in client.get("/api/v1/ingestion/sources").json()["sources"]
+    }
+
+    assert sources_after_sync[dev_source_id]["sync_cursor"] is None
+    assert sources_after_sync[test_source_id]["sync_cursor"] == "sync-001"
+    assert sources_after_sync[test_source_id]["schedule"] == "0 * * * *"
 
 
 def test_invalid_state_transitions_return_conflicts_in_the_shared_error_envelope() -> None:

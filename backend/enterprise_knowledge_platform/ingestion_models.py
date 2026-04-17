@@ -67,12 +67,40 @@ class SourceRecord(BaseModel):
     registration_status: SourceRegistrationStatus
 
 
+class RegisteredSourceDetail(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: SourceRecord
+    schedule: str | None = Field(default=None, min_length=1)
+    sync_cursor: str | None = Field(default=None, min_length=1)
+
+
+class DirectorySourceRegistrationPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment: DeploymentEnvironment
+    source_type: str = Field(min_length=1)
+    source_key: str = Field(min_length=1)
+    sync_cursor: str | None = Field(default=None, min_length=1)
+
+
+class ScheduledSourceRegistrationPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    environment: DeploymentEnvironment
+    source_type: str = Field(min_length=1)
+    source_key: str = Field(min_length=1)
+    schedule: str = Field(min_length=1)
+    sync_cursor: str | None = Field(default=None, min_length=1)
+
+
 class IngestionVersionPayload(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     environment: DeploymentEnvironment
     source_type: str = Field(min_length=1)
     source_key: str = Field(min_length=1)
+    document_source_key: str | None = Field(default=None, min_length=1)
     workflow_kind: IngestionWorkflowKind
     title: str = Field(min_length=1)
     version_label: str = Field(min_length=1)
@@ -90,10 +118,13 @@ class IngestionVersionPayload(BaseModel):
             source_key=self.source_key,
         )
 
+    def effective_document_source_key(self) -> str:
+        return self.document_source_key or self.source_key
+
     def document_id(self) -> str:
         return canonical_document_id(
             source_type=self.source_type,
-            source_key=self.source_key,
+            source_key=self.effective_document_source_key(),
         )
 
     def document_version_id(self) -> str:
@@ -107,7 +138,7 @@ class IngestionVersionPayload(BaseModel):
             document_id=self.document_id(),
             title=self.title,
             source_type=self.source_type,
-            source_key=self.source_key,
+            source_key=self.effective_document_source_key(),
             owner=self.owner,
             department=self.department,
             classification=self.classification,
@@ -128,6 +159,44 @@ class IngestionVersionPayload(BaseModel):
             source_type=self.source_type,
             lifecycle_status=self.lifecycle_status,
         )
+
+
+class IncrementalSyncChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    document_source_key: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    version_label: str = Field(min_length=1)
+    effective_at: datetime
+    expires_at: datetime | None = None
+    owner: DocumentOwner
+    department: str = Field(min_length=1)
+    classification: str = Field(min_length=1)
+    lifecycle_status: DocumentLifecycleStatus
+
+    def as_version_payload(self, *, source: SourceRecord) -> IngestionVersionPayload:
+        return IngestionVersionPayload(
+            environment=source.environment,
+            source_type=source.source_type,
+            source_key=source.source_key,
+            document_source_key=self.document_source_key,
+            workflow_kind=IngestionWorkflowKind.INCREMENTAL_SYNC,
+            title=self.title,
+            version_label=self.version_label,
+            effective_at=self.effective_at,
+            expires_at=self.expires_at,
+            owner=self.owner,
+            department=self.department,
+            classification=self.classification,
+            lifecycle_status=self.lifecycle_status,
+        )
+
+
+class IncrementalSyncRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    sync_cursor: str = Field(min_length=1)
+    changes: list[IncrementalSyncChange] = Field(default_factory=list)
 
 
 class IngestionJobRecord(BaseModel):

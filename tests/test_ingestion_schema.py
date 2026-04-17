@@ -12,6 +12,7 @@ from backend.enterprise_knowledge_platform import (
     IngestionJobStatus,
     IngestionVersionPayload,
     IngestionWorkflowKind,
+    canonical_document_id,
     canonical_source_id,
 )
 from backend.enterprise_knowledge_platform.settings import DeploymentEnvironment
@@ -73,6 +74,35 @@ def test_ingestion_payload_requires_shared_metadata_and_derives_shared_ids() -> 
             classification="restricted",
             lifecycle_status=DocumentLifecycleStatus.ACTIVE,
         )
+
+
+def test_incremental_sync_payload_keeps_source_registration_and_document_identity_separate() -> None:
+    payload = IngestionVersionPayload(
+        environment=DeploymentEnvironment.TEST,
+        source_type="internal-wiki",
+        source_key="wiki/security",
+        document_source_key="wiki/security/password-policy",
+        workflow_kind=IngestionWorkflowKind.INCREMENTAL_SYNC,
+        title="Password Policy",
+        version_label="2026-Q2",
+        effective_at=datetime(2026, 4, 17, 9, 0, tzinfo=UTC),
+        expires_at=None,
+        owner=build_owner(),
+        department="security",
+        classification="restricted",
+        lifecycle_status=DocumentLifecycleStatus.ACTIVE,
+    )
+
+    assert payload.source_id() == canonical_source_id(
+        environment=DeploymentEnvironment.TEST,
+        source_type="internal-wiki",
+        source_key="wiki/security",
+    )
+    assert payload.document_id() == canonical_document_id(
+        source_type="internal-wiki",
+        source_key="wiki/security/password-policy",
+    )
+    assert payload.as_document_record().source_key == "wiki/security/password-policy"
 
 
 def test_sqlite_schema_creates_the_expected_ingestion_tables_and_triggers() -> None:

@@ -6,11 +6,16 @@ from uuid import uuid4
 
 from .document_models import DocumentRecord, DocumentVersionRecord
 from .ingestion_models import (
+    canonical_source_id,
     DeduplicationStatus,
+    DirectorySourceRegistrationPayload,
+    IncrementalSyncRequest,
     IngestionJobRecord,
     IngestionJobStatus,
     IngestionVersionPayload,
     IngestionWorkflowKind,
+    RegisteredSourceDetail,
+    ScheduledSourceRegistrationPayload,
     SourceRecord,
     SourceRegistrationStatus,
 )
@@ -33,9 +38,18 @@ class IngestionNotFoundError(KeyError):
     """Raised when a requested job record does not exist."""
 
 
+class IngestionSourceNotFoundError(KeyError):
+    """Raised when a requested source registration does not exist."""
+
+
+class IngestionSourceRegistrationError(ValueError):
+    """Raised when a source registration conflicts with an existing workflow."""
+
+
 class IngestionOrchestrator:
     def __init__(self) -> None:
         self.sources: dict[str, SourceRecord] = {}
+        self.source_registrations: "OrderedDict[str, RegisteredSourceDetail]" = OrderedDict()
         self.documents: dict[str, DocumentRecord] = {}
         self.document_versions: dict[str, DocumentVersionRecord] = {}
         self.jobs: "OrderedDict[str, IngestionJobRecord]" = OrderedDict()
@@ -43,45 +57,56 @@ class IngestionOrchestrator:
     def enqueue_manual_upload(self, payload: IngestionVersionPayload) -> IngestionJobRecord:
         if payload.workflow_kind != IngestionWorkflowKind.MANUAL_UPLOAD:
             raise IngestionStateTransitionError("Manual upload endpoint only accepts the manual_upload workflow kind.")
+        return self._enqueue_version_payload(payload)
 
-        source = SourceRecord(
-            source_id=payload.source_id(),
+    def register_directory_source(self, payload: DirectorySourceRegistrationPayload) -> RegisteredSourceDetail:
+        return self._register_source(
             environment=payload.environment,
             source_type=payload.source_type,
             source_key=payload.source_key,
-            workflow_kind=payload.workflow_kind,
-            registration_status=SourceRegistrationStatus.ACTIVE,
+            workflow_kind=IngestionWorkflowKind.DIRECTORY_SYNC,
+            sync_cursor=payload.sync_cursor,
         )
-        base_document = payload.as_document_record()
-        document_version = payload.as_document_version_record()
-        document = self.documents.get(
-            base_document.document_id,
-            base_document.model_copy(update={"current_version_id": None}),
-        )
-        now = datetime.now(tz=UTC)
-        deduplication_status = (
-            DeduplicationStatus.DUPLICATE
-            if self._is_duplicate_version(document_version)
-            else DeduplicationStatus.UNIQUE
-        )
-        job = IngestionJobRecord(
-            job_id=self._new_job_id(),
-            source_id=source.source_id,
-            document_id=document.document_id,
-            document_version_id=document_version.document_version_id,
+
+    def register_scheduled_source(self, payload: ScheduledSourceRegistrationPayload) -> RegisteredSourceDetail:
+        return self._register_source(
             environment=payload.environment,
-            workflow_kind=payload.workflow_kind,
-            status=IngestionJobStatus.QUEUED,
-            retry_count=0,
-            deduplication_status=deduplication_status,
-            accepted_at=now,
+            source_type=payload.source_type,
+            source_key=payload.source_key,
+            workflow_kind=IngestionWorkflowKind.SCHEDULED_SYNC,
+            schedule=payload.schedule,
+            sync_cursor=payload.sync_cursor,
         )
-        self.sources[source.source_id] = source
-        self.documents[document.document_id] = document
-        if deduplication_status == DeduplicationStatus.UNIQUE:
-            self.document_versions[document_version.document_version_id] = document_version
-        self.jobs[job.job_id] = job
-        return job
+
+    def list_sources(self) -> list[RegisteredSourceDetail]:
+        return list(self.source_registrations.values())
+
+    def get_source(self, source_id: str) -> RegisteredSourceDetail:
+        try:
+            return self.source_registrations[source_id]
+        except KeyError as exc:
+            raise IngestionSourceNotFoundError(source_id) from exc
+
+    def enqueue_incremental_sync(
+        self,
+        source_id: str,
+        payload: IncrementalSyncRequest,
+    ) -> tuple[RegisteredSourceDetail, list[IngestionJobRecord], list[str]]:
+        registration = self.get_source(source_id)
+        jobs: list[IngestionJobRecord] = []
+        skipped_document_source_keys: list[str] = []
+        for change in payload.changes:
+            version_payload = change.as_version_payload(source=registration.source)
+            if self._has_succeeded_version(
+                source_id=registration.source.source_id,
+                document_version_id=version_payload.document_version_id(),
+            ):
+                skipped_document_source_keys.append(change.document_source_key)
+                continue
+            jobs.append(self._enqueue_version_payload(version_payload))
+        updated_registration = registration.model_copy(update={"sync_cursor": payload.sync_cursor})
+        self.source_registrations[source_id] = updated_registration
+        return updated_registration, jobs, skipped_document_source_keys
 
     def list_jobs(self) -> list[IngestionJobRecord]:
         return list(self.jobs.values())
@@ -164,6 +189,39 @@ class IngestionOrchestrator:
         self.jobs[retry_job.job_id] = retry_job
         return retry_job
 
+    def _enqueue_version_payload(self, payload: IngestionVersionPayload) -> IngestionJobRecord:
+        source = self._resolve_source_record(payload)
+        base_document = payload.as_document_record()
+        document_version = payload.as_document_version_record()
+        document = self.documents.get(
+            base_document.document_id,
+            base_document.model_copy(update={"current_version_id": None}),
+        )
+        now = datetime.now(tz=UTC)
+        deduplication_status = (
+            DeduplicationStatus.DUPLICATE
+            if self._is_duplicate_version(document_version)
+            else DeduplicationStatus.UNIQUE
+        )
+        job = IngestionJobRecord(
+            job_id=self._new_job_id(),
+            source_id=source.source_id,
+            document_id=document.document_id,
+            document_version_id=document_version.document_version_id,
+            environment=payload.environment,
+            workflow_kind=payload.workflow_kind,
+            status=IngestionJobStatus.QUEUED,
+            retry_count=0,
+            deduplication_status=deduplication_status,
+            accepted_at=now,
+        )
+        self.sources[source.source_id] = source
+        self.documents[document.document_id] = document
+        if deduplication_status == DeduplicationStatus.UNIQUE:
+            self.document_versions[document_version.document_version_id] = document_version
+        self.jobs[job.job_id] = job
+        return job
+
     def _transition(self, job: IngestionJobRecord, next_status: IngestionJobStatus, **updates) -> IngestionJobRecord:
         self._validate_transition(job.status, next_status)
         updated_job = job.model_copy(update={"status": next_status, **updates})
@@ -181,6 +239,70 @@ class IngestionOrchestrator:
     @staticmethod
     def _new_job_id() -> str:
         return f"job_{uuid4().hex[:16]}"
+
+    def _register_source(
+        self,
+        *,
+        environment,
+        source_type: str,
+        source_key: str,
+        workflow_kind: IngestionWorkflowKind,
+        schedule: str | None = None,
+        sync_cursor: str | None = None,
+    ) -> RegisteredSourceDetail:
+        source = SourceRecord(
+            source_id=canonical_source_id(
+                environment=environment,
+                source_type=source_type,
+                source_key=source_key,
+            ),
+            environment=environment,
+            source_type=source_type,
+            source_key=source_key,
+            workflow_kind=workflow_kind,
+            registration_status=SourceRegistrationStatus.ACTIVE,
+        )
+        existing_registration = self.source_registrations.get(source.source_id)
+        if existing_registration and existing_registration.source.workflow_kind != workflow_kind:
+            raise IngestionSourceRegistrationError(
+                "Registered sources must keep a stable workflow kind across repeated registrations."
+            )
+        existing_source = self.sources.get(source.source_id)
+        if existing_source and existing_source.workflow_kind != workflow_kind:
+            raise IngestionSourceRegistrationError(
+                "Source workflow kind conflicts with an existing ingestion source record."
+            )
+        registration = RegisteredSourceDetail(
+            source=source,
+            schedule=schedule if workflow_kind == IngestionWorkflowKind.SCHEDULED_SYNC else None,
+            sync_cursor=sync_cursor if sync_cursor is not None else (
+                None if existing_registration is None else existing_registration.sync_cursor
+            ),
+        )
+        self.sources[source.source_id] = source
+        self.source_registrations[source.source_id] = registration
+        return registration
+
+    def _resolve_source_record(self, payload: IngestionVersionPayload) -> SourceRecord:
+        existing_source = self.sources.get(payload.source_id())
+        if existing_source is not None:
+            return existing_source
+        return SourceRecord(
+            source_id=payload.source_id(),
+            environment=payload.environment,
+            source_type=payload.source_type,
+            source_key=payload.source_key,
+            workflow_kind=payload.workflow_kind,
+            registration_status=SourceRegistrationStatus.ACTIVE,
+        )
+
+    def _has_succeeded_version(self, *, source_id: str, document_version_id: str) -> bool:
+        return any(
+            job.source_id == source_id
+            and job.document_version_id == document_version_id
+            and job.status == IngestionJobStatus.SUCCEEDED
+            for job in self.jobs.values()
+        )
 
     def _is_duplicate_version(self, version: DocumentVersionRecord) -> bool:
         return any(
