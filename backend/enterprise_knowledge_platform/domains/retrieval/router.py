@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from ...contracts import DomainCapability
 from ...retrieval_contracts import RetrievalPipelineContract, build_retrieval_pipeline_contract
+from ...retrieval_prefilter import RetrievalPrefilterRequest, RetrievalPrefilterResponse, apply_prefilters
 
 
 def build_router() -> APIRouter:
@@ -25,5 +26,13 @@ def build_router() -> APIRouter:
     )
     async def get_pipeline_contract() -> RetrievalPipelineContract:
         return build_retrieval_pipeline_contract()
+
+    @router.post(
+        "/prefilter",
+        response_model=RetrievalPrefilterResponse,
+        summary="Apply metadata, time, environment, and permission prefilters before rerank",
+    )
+    async def prefilter_candidates(payload: RetrievalPrefilterRequest) -> RetrievalPrefilterResponse:
+        return apply_prefilters(payload)
 
     return router

@@ -171,7 +171,7 @@
 - 备注：Blocked by: BEKP-03-01。开放问题：LangGraph 式多步检索何时升级为正式 roadmap 仍待明确。
 
 ### BEKP-03-03 实现元数据与权限前置过滤
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 3 / backend
 - 工作内容：实现按部门、文档类型、版本、时间有效性和权限范围的前置过滤，并在 rerank 前完成过滤。该 issue 只做过滤契约与执行，不实现完整权限产品策略。
 - 结束的验收标准：检索引擎中心 SHALL 在检索前按部门、文档类型、版本、时间有效性和权限范围执行前置过滤； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:36-37; WHEN 查询发生在受部门范围约束的上下文中 → THEN 系统 MUST 在最终返回结果前剔除超出部门范围的文档； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:39-41; WHEN 同一文档存在多个不同时期的版本 → THEN 系统 MUST 在 rerank 前按当前有效版本和时间语义过滤候选结果； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:43-45
