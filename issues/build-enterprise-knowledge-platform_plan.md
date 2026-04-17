@@ -93,7 +93,7 @@
 - 备注：开放问题：主数据与任务状态分别落在哪类存储仍待澄清。
 
 ### BEKP-02-02 实现显式状态机的异步摄取编排
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P1 / Phase 2 / backend
 - 工作内容：实现带状态流转、重试和失败原因记录的异步摄取任务编排，覆盖 queued、running、succeeded、failed、retried 等阶段。该 issue 不做所有 connector，只先把编排框架和状态机做稳。
 - 结束的验收标准：WHEN 用户手动上传一份文档 → THEN 系统 MUST 创建异步摄取任务而不是在请求线程内完成全部处理； ref: openspec/changes/build-enterprise-knowledge-platform/specs/knowledge-ingestion-hub/spec.md:17-19; 知识接入中心 SHALL 以异步方式执行摄取，并记录任务状态、重试次数、失败原因和去重结果； ref: openspec/changes/build-enterprise-knowledge-platform/specs/knowledge-ingestion-hub/spec.md:36-37; WHEN 摄取任务因解析、网络或下游索引异常失败 → THEN 系统 MUST 记录失败原因并支持保留历史记录的重试； ref: openspec/changes/build-enterprise-knowledge-platform/specs/knowledge-ingestion-hub/spec.md:43-45

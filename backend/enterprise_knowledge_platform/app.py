@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from .domain_registry import enabled_modules
 from .error_handling import register_exception_handlers
+from .ingestion_orchestrator import IngestionOrchestrator
 from .settings import AppSettings
 from .tracing import register_trace_middleware
 
@@ -15,6 +16,7 @@ def create_app(settings: AppSettings | None = None) -> FastAPI:
         version=app_settings.version,
         description="FastAPI modular monolith skeleton for the enterprise knowledge platform.",
     )
+    app.state.ingestion_orchestrator = IngestionOrchestrator()
     register_trace_middleware(app)
     register_exception_handlers(app)
 
