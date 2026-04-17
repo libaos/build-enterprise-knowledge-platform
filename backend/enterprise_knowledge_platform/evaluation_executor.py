@@ -11,9 +11,12 @@ from .answer_service import (
     build_retrieval_generation_answer,
 )
 from .document_models import DocumentReference
+from .evaluation_bad_case_service import create_bad_case
 from .evaluation_models import (
     EVALUATION_DATASET_CASE_ID_PATTERN,
     EVALUATION_DATASET_ID_PATTERN,
+    BadCaseRecord,
+    BadCaseRegistration,
     EvaluationMetricCategory,
     EvaluationMetricResultInput,
     EvaluationMetricResultRecord,
@@ -42,6 +45,7 @@ class EvaluationExecutionRequest(BaseModel):
     rerank_provider: str = Field(default="rule_based", min_length=1)
     allow_rerank_fallback: bool = True
     allow_generation_fallback: bool = True
+    persist_bad_cases: bool = False
     retrieval_config_fingerprint: str | None = None
     rerank_config_fingerprint: str | None = None
     answer_config_fingerprint: str | None = None
@@ -108,6 +112,7 @@ class EvaluationExecutionResponse(BaseModel):
     retrieval_case_results: list[EvaluationRetrievalCaseResult] = Field(default_factory=list)
     answer_case_results: list[EvaluationAnswerCaseResult] = Field(default_factory=list)
     answer_result_summary: EvaluationAnswerResultSummary
+    persisted_bad_cases: list[BadCaseRecord] = Field(default_factory=list)
 
 
 def execute_evaluation_run(
@@ -188,6 +193,13 @@ def execute_evaluation_run(
         evaluation_store.record_metric_result(run_id=run.run_id, payload=metric_input)
         for metric_input in metric_inputs
     ]
+    persisted_bad_cases = _persist_bad_cases(
+        payload=payload,
+        dataset_cases=dataset_cases,
+        run=run,
+        answer_case_results=answer_case_results,
+        evaluation_store=evaluation_store,
+    )
 
     return EvaluationExecutionResponse(
         run=run,
@@ -195,6 +207,7 @@ def execute_evaluation_run(
         retrieval_case_results=retrieval_case_results,
         answer_case_results=answer_case_results,
         answer_result_summary=answer_result_summary,
+        persisted_bad_cases=persisted_bad_cases,
     )
 
 
@@ -417,6 +430,61 @@ def _build_answer_result_summary(
         execution_error_count=execution_error_count,
         summary=summary,
     )
+
+
+def _persist_bad_cases(
+    *,
+    payload: EvaluationExecutionRequest,
+    dataset_cases,
+    run: EvaluationRunRecord,
+    answer_case_results: list[EvaluationAnswerCaseResult],
+    evaluation_store: EvaluationStore,
+) -> list[BadCaseRecord]:
+    if not payload.persist_bad_cases:
+        return []
+
+    dataset_cases_by_id = {
+        dataset_case.dataset_case_id: dataset_case
+        for dataset_case in dataset_cases
+    }
+    persisted_bad_cases: list[BadCaseRecord] = []
+    for answer_case_result in answer_case_results:
+        if answer_case_result.citation_correct and answer_case_result.execution_error is None:
+            continue
+        dataset_case = dataset_cases_by_id[answer_case_result.dataset_case_id]
+        persisted_bad_cases.append(
+            create_bad_case(
+                BadCaseRegistration(
+                    environment=run.environment,
+                    trace_id=answer_case_result.trace_id,
+                    retrieval_trace_id=answer_case_result.trace_id,
+                    question=dataset_case.question,
+                    expected_answer=dataset_case.expected_answer,
+                    actual_answer_summary=answer_case_result.answer_summary,
+                    expected_document_refs=dataset_case.expected_document_refs,
+                    actual_citation_refs=answer_case_result.citation_document_refs,
+                    created_by=payload.initiated_by,
+                    dataset_id=run.dataset_id,
+                    dataset_case_id=dataset_case.dataset_case_id,
+                    originating_run_id=run.run_id,
+                    evaluation_mode=dataset_case.evaluation_mode,
+                    top_k=payload.top_k,
+                    enabled_unit_levels=payload.enabled_unit_levels,
+                    rerank_provider=payload.rerank_provider,
+                    allow_rerank_fallback=payload.allow_rerank_fallback,
+                    allow_generation_fallback=payload.allow_generation_fallback,
+                    answer_supported=answer_case_result.answer_supported,
+                    refusal_observed=answer_case_result.refusal_observed,
+                    execution_error=answer_case_result.execution_error,
+                    department=dataset_case.department,
+                    classification=dataset_case.classification,
+                    document_type=dataset_case.document_type,
+                    question_type=dataset_case.question_type,
+                ),
+                evaluation_store=evaluation_store,
+            )
+        )
+    return persisted_bad_cases
 
 
 def _candidate_references(recalled_candidates) -> list[DocumentReference]:

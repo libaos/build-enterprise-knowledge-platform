@@ -1,7 +1,11 @@
 from .app import create_app
 from .evaluation_models import (
+    BAD_CASE_REPLAY_ID_PATTERN,
     BadCaseFailureOrigin,
+    BadCaseComparisonOutcome,
     BadCaseRecord,
+    BadCaseReplayRecord,
+    BadCaseReplayStatus,
     BadCaseRegistration,
     BadCaseStatus,
     EvaluationDatasetCaseDefinition,
@@ -47,11 +51,15 @@ from .settings import AppSettings, DOMAIN_NAMES, DeploymentEnvironment, Environm
 
 __all__ = [
     "AppSettings",
+    "BAD_CASE_REPLAY_ID_PATTERN",
     "DeduplicationStatus",
     "DeploymentEnvironment",
     "DOMAIN_NAMES",
+    "BadCaseComparisonOutcome",
     "BadCaseFailureOrigin",
     "BadCaseRecord",
+    "BadCaseReplayRecord",
+    "BadCaseReplayStatus",
     "BadCaseRegistration",
     "BadCaseStatus",
     "DocumentLifecycleStatus",

@@ -76,10 +76,20 @@ CREATE TABLE IF NOT EXISTS bad_cases (
     expected_answer TEXT,
     actual_answer_summary TEXT,
     expected_document_refs_json TEXT NOT NULL,
+    actual_citation_refs_json TEXT NOT NULL DEFAULT '[]',
     document_type TEXT,
     department TEXT,
     classification TEXT,
     question_type TEXT,
+    evaluation_mode TEXT,
+    top_k INTEGER NOT NULL DEFAULT 5,
+    enabled_unit_levels_json TEXT NOT NULL DEFAULT '[]',
+    rerank_provider TEXT NOT NULL DEFAULT 'rule_based',
+    allow_rerank_fallback INTEGER NOT NULL DEFAULT 1,
+    allow_generation_fallback INTEGER NOT NULL DEFAULT 1,
+    answer_supported INTEGER,
+    refusal_observed INTEGER,
+    execution_error TEXT,
     failure_origin_hint TEXT,
     status TEXT NOT NULL,
     created_by TEXT NOT NULL,
@@ -88,7 +98,40 @@ CREATE TABLE IF NOT EXISTS bad_cases (
     FOREIGN KEY(dataset_case_id) REFERENCES evaluation_dataset_cases(dataset_case_id),
     FOREIGN KEY(originating_run_id) REFERENCES evaluation_runs(run_id),
     CHECK(failure_origin_hint IS NULL OR failure_origin_hint IN ('retrieval', 'generation', 'mixed')),
-    CHECK(status IN ('open', 'in_regression', 'resolved'))
+    CHECK(status IN ('open', 'in_regression', 'resolved')),
+    CHECK(top_k >= 1),
+    CHECK(allow_rerank_fallback IN (0, 1)),
+    CHECK(allow_generation_fallback IN (0, 1)),
+    CHECK(answer_supported IS NULL OR answer_supported IN (0, 1)),
+    CHECK(refusal_observed IS NULL OR refusal_observed IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS bad_case_replays (
+    bad_case_replay_id TEXT PRIMARY KEY,
+    bad_case_id TEXT NOT NULL,
+    environment TEXT NOT NULL,
+    replayed_by TEXT NOT NULL,
+    git_commit TEXT,
+    replay_trace_id TEXT NOT NULL,
+    replay_retrieval_trace_id TEXT,
+    replay_answer_summary TEXT NOT NULL,
+    replay_citation_refs_json TEXT NOT NULL DEFAULT '[]',
+    replay_answer_supported INTEGER NOT NULL,
+    replay_refusal_observed INTEGER NOT NULL,
+    replay_status TEXT NOT NULL,
+    comparison_outcome TEXT,
+    baseline_score INTEGER NOT NULL,
+    replay_score INTEGER NOT NULL,
+    comparison_summary TEXT NOT NULL,
+    execution_error TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY(bad_case_id) REFERENCES bad_cases(bad_case_id),
+    CHECK(replay_answer_supported IN (0, 1)),
+    CHECK(replay_refusal_observed IN (0, 1)),
+    CHECK(replay_status IN ('succeeded', 'failed')),
+    CHECK(comparison_outcome IS NULL OR comparison_outcome IN ('improved', 'degraded', 'unresolved')),
+    CHECK(baseline_score BETWEEN 0 AND 2),
+    CHECK(replay_score BETWEEN 0 AND 2)
 );
 
 CREATE INDEX IF NOT EXISTS idx_evaluation_dataset_cases_dataset_id
@@ -102,6 +145,9 @@ CREATE INDEX IF NOT EXISTS idx_evaluation_metric_results_run_id
 
 CREATE INDEX IF NOT EXISTS idx_bad_cases_originating_run_id
     ON bad_cases(originating_run_id);
+
+CREATE INDEX IF NOT EXISTS idx_bad_case_replays_bad_case_id
+    ON bad_case_replays(bad_case_id);
 
 CREATE TRIGGER IF NOT EXISTS evaluation_runs_append_only_update
 BEFORE UPDATE ON evaluation_runs
@@ -137,4 +183,16 @@ CREATE TRIGGER IF NOT EXISTS bad_cases_append_only_delete
 BEFORE DELETE ON bad_cases
 BEGIN
     SELECT RAISE(FAIL, 'bad_cases are append-only; delete is not allowed');
+END;
+
+CREATE TRIGGER IF NOT EXISTS bad_case_replays_append_only_update
+BEFORE UPDATE ON bad_case_replays
+BEGIN
+    SELECT RAISE(FAIL, 'bad_case_replays are append-only; insert a new row for each replay');
+END;
+
+CREATE TRIGGER IF NOT EXISTS bad_case_replays_append_only_delete
+BEFORE DELETE ON bad_case_replays
+BEGIN
+    SELECT RAISE(FAIL, 'bad_case_replays are append-only; delete is not allowed');
 END;

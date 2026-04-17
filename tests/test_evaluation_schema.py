@@ -172,6 +172,7 @@ def test_sqlite_schema_creates_evaluation_tables_and_append_only_triggers() -> N
         "evaluation_runs",
         "evaluation_metric_results",
         "bad_cases",
+        "bad_case_replays",
     }.issubset(tables)
     assert {
         "evaluation_runs_append_only_update",
@@ -180,6 +181,8 @@ def test_sqlite_schema_creates_evaluation_tables_and_append_only_triggers() -> N
         "evaluation_metric_results_append_only_delete",
         "bad_cases_append_only_update",
         "bad_cases_append_only_delete",
+        "bad_case_replays_append_only_update",
+        "bad_case_replays_append_only_delete",
     }.issubset(triggers)
 
 
@@ -301,6 +304,36 @@ def test_evaluation_schema_keeps_run_history_metrics_and_bad_cases_append_only()
             created_at,
         ),
     )
+    connection.execute(
+        """
+        INSERT INTO bad_case_replays (
+            bad_case_replay_id, bad_case_id, environment, replayed_by, git_commit, replay_trace_id,
+            replay_retrieval_trace_id, replay_answer_summary, replay_citation_refs_json,
+            replay_answer_supported, replay_refusal_observed, replay_status, comparison_outcome,
+            baseline_score, replay_score, comparison_summary, execution_error, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            "badreplay_0123456789abcdef",
+            "badcase_0123456789abcdef",
+            "test",
+            "qa-user",
+            "def5678",
+            "trace-bad-case-replay-001",
+            "trace-bad-case-replay-001",
+            "Employees use the self service portal.",
+            json.dumps([build_expected_reference().model_dump()]),
+            1,
+            0,
+            "succeeded",
+            "improved",
+            0,
+            2,
+            "Baseline score 0 vs replay score 2: improved.",
+            None,
+            created_at,
+        ),
+    )
 
     run_row = connection.execute(
         "SELECT status, git_commit, case_count FROM evaluation_runs WHERE run_id = ?",
@@ -314,10 +347,15 @@ def test_evaluation_schema_keeps_run_history_metrics_and_bad_cases_append_only()
         "SELECT status, originating_run_id, failure_origin_hint FROM bad_cases WHERE bad_case_id = ?",
         ("badcase_0123456789abcdef",),
     ).fetchone()
+    replay_row = connection.execute(
+        "SELECT replay_status, comparison_outcome, replay_score FROM bad_case_replays WHERE bad_case_replay_id = ?",
+        ("badreplay_0123456789abcdef",),
+    ).fetchone()
 
     assert run_row == ("completed", "abc1234", 1)
     assert metric_row == ("recall_at_5", "retrieval", 0.75)
     assert bad_case_row == ("open", "evalrun_0123456789abcdef", "retrieval")
+    assert replay_row == ("succeeded", "improved", 2)
 
     with pytest.raises(sqlite3.IntegrityError, match="append-only"):
         connection.execute(
@@ -333,4 +371,9 @@ def test_evaluation_schema_keeps_run_history_metrics_and_bad_cases_append_only()
         connection.execute(
             "DELETE FROM bad_cases WHERE bad_case_id = ?",
             ("badcase_0123456789abcdef",),
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        connection.execute(
+            "UPDATE bad_case_replays SET replay_score = 1 WHERE bad_case_replay_id = ?",
+            ("badreplay_0123456789abcdef",),
         )

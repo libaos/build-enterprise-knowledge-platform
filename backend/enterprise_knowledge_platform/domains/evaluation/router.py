@@ -1,12 +1,22 @@
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, HTTPException, Request, status
 
 from ...contracts import DomainCapability
 from ...answer_service import RuleBasedAnswerComposer
+from ...evaluation_bad_case_service import (
+    BadCaseReplayCollection,
+    BadCaseReplayRequest,
+    BadCaseReplayResponse,
+    create_bad_case,
+    list_bad_case_replays,
+    replay_bad_case,
+)
 from ...evaluation_executor import (
     EvaluationExecutionRequest,
     EvaluationExecutionResponse,
     execute_evaluation_run,
 )
+from ...evaluation_models import BadCaseRecord, BadCaseRegistration
+from ...evaluation_store import BadCaseNotFoundError
 from ...evaluation_store import EvaluationStore
 from ...phase_one_acceptance import (
     PhaseOneAcceptanceContract,
@@ -67,6 +77,59 @@ def build_router():
     )
     async def get_phase_one_seed_bundle() -> PhaseOneSeedBundle:
         return build_phase_one_seed_bundle()
+
+    @router.post(
+        "/bad-cases",
+        response_model=BadCaseRecord,
+        status_code=status.HTTP_201_CREATED,
+        summary="Persist a bad case with enough replay context for later regression checks",
+    )
+    async def create_bad_case_record(payload: BadCaseRegistration, request: Request) -> BadCaseRecord:
+        return create_bad_case(
+            payload,
+            evaluation_store=_evaluation_store(request),
+        )
+
+    @router.get(
+        "/bad-cases/{bad_case_id}/replays",
+        response_model=BadCaseReplayCollection,
+        summary="List persisted replay history for one bad case",
+    )
+    async def get_bad_case_replays(
+        bad_case_id: str,
+        request: Request,
+    ) -> BadCaseReplayCollection:
+        try:
+            return list_bad_case_replays(
+                bad_case_id,
+                evaluation_store=_evaluation_store(request),
+            )
+        except BadCaseNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    @router.post(
+        "/bad-cases/{bad_case_id}/replays",
+        response_model=BadCaseReplayResponse,
+        status_code=status.HTTP_201_CREATED,
+        summary="Replay a persisted bad case and compare the new result against the original failure",
+    )
+    async def replay_bad_case_record(
+        bad_case_id: str,
+        payload: BadCaseReplayRequest,
+        request: Request,
+    ) -> BadCaseReplayResponse:
+        try:
+            return replay_bad_case(
+                bad_case_id,
+                payload,
+                evaluation_store=_evaluation_store(request),
+                retrieval_index=_retrieval_index(request),
+                retrieval_reranker=_retrieval_reranker(request),
+                answer_composer=_answer_composer(request),
+                trace_store=_trace_store(request),
+            )
+        except BadCaseNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
     @router.post(
         "/runs/execute",

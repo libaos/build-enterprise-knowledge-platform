@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from .evaluation_models import (
     BadCaseRecord,
+    BadCaseReplayRecord,
     BadCaseRegistration,
     EvaluationDatasetCaseRecord,
     EvaluationDatasetDefinition,
@@ -31,6 +32,10 @@ class EvaluationRunNotFoundError(KeyError):
     """Raised when an evaluation run is missing."""
 
 
+class BadCaseNotFoundError(KeyError):
+    """Raised when a bad case is missing."""
+
+
 class EvaluationStore:
     def __init__(self) -> None:
         self.datasets: "OrderedDict[str, EvaluationDatasetRecord]" = OrderedDict()
@@ -38,6 +43,7 @@ class EvaluationStore:
         self.runs: "OrderedDict[str, EvaluationRunRecord]" = OrderedDict()
         self.metric_results: "OrderedDict[str, EvaluationMetricResultRecord]" = OrderedDict()
         self.bad_cases: "OrderedDict[str, BadCaseRecord]" = OrderedDict()
+        self.bad_case_replays: "OrderedDict[str, BadCaseReplayRecord]" = OrderedDict()
 
     def create_dataset(self, payload: EvaluationDatasetDefinition) -> EvaluationDatasetSnapshot:
         created_at = datetime.now(tz=UTC)
@@ -139,6 +145,7 @@ class EvaluationStore:
             expected_answer=payload.expected_answer,
             actual_answer_summary=payload.actual_answer_summary,
             expected_document_refs=payload.expected_document_refs,
+            actual_citation_refs=payload.actual_citation_refs,
             created_by=payload.created_by,
             created_at=datetime.now(tz=UTC),
             status=payload.status,
@@ -146,6 +153,15 @@ class EvaluationStore:
             dataset_id=payload.dataset_id,
             dataset_case_id=payload.dataset_case_id,
             originating_run_id=payload.originating_run_id,
+            evaluation_mode=payload.evaluation_mode,
+            top_k=payload.top_k,
+            enabled_unit_levels=payload.enabled_unit_levels,
+            rerank_provider=payload.rerank_provider,
+            allow_rerank_fallback=payload.allow_rerank_fallback,
+            allow_generation_fallback=payload.allow_generation_fallback,
+            answer_supported=payload.answer_supported,
+            refusal_observed=payload.refusal_observed,
+            execution_error=payload.execution_error,
             department=payload.department,
             classification=payload.classification,
             document_type=payload.document_type,
@@ -153,6 +169,11 @@ class EvaluationStore:
         )
         self.bad_cases[bad_case.bad_case_id] = bad_case
         return bad_case
+
+    def record_bad_case_replay(self, payload: BadCaseReplayRecord) -> BadCaseReplayRecord:
+        self.get_bad_case(payload.bad_case_id)
+        self.bad_case_replays[payload.bad_case_replay_id] = payload
+        return payload
 
     def get_dataset(self, dataset_id: str) -> EvaluationDatasetRecord:
         try:
@@ -186,6 +207,12 @@ class EvaluationStore:
         except KeyError as exc:
             raise EvaluationRunNotFoundError(run_id) from exc
 
+    def get_bad_case(self, bad_case_id: str) -> BadCaseRecord:
+        try:
+            return self.bad_cases[bad_case_id]
+        except KeyError as exc:
+            raise BadCaseNotFoundError(bad_case_id) from exc
+
     def list_runs(self, *, dataset_id: str | None = None) -> list[EvaluationRunRecord]:
         runs = list(self.runs.values())
         if dataset_id is not None:
@@ -211,6 +238,20 @@ class EvaluationStore:
                 if bad_case.originating_run_id == originating_run_id
             ]
         return bad_cases
+
+    def list_bad_case_replays(
+        self,
+        *,
+        bad_case_id: str | None = None,
+    ) -> list[BadCaseReplayRecord]:
+        bad_case_replays = list(self.bad_case_replays.values())
+        if bad_case_id is not None:
+            bad_case_replays = [
+                replay
+                for replay in bad_case_replays
+                if replay.bad_case_id == bad_case_id
+            ]
+        return bad_case_replays
 
     @staticmethod
     def _new_id(prefix: str) -> str:

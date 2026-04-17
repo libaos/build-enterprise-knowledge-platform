@@ -6,6 +6,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .document_models import DocumentReference
+from .retrieval_contracts import RetrievalUnitLevel
 from .settings import DeploymentEnvironment
 
 
@@ -14,6 +15,7 @@ EVALUATION_DATASET_CASE_ID_PATTERN = r"^evalcase_[a-f0-9]{16}$"
 EVALUATION_RUN_ID_PATTERN = r"^evalrun_[a-f0-9]{16}$"
 EVALUATION_METRIC_RESULT_ID_PATTERN = r"^metric_[a-f0-9]{16}$"
 BAD_CASE_ID_PATTERN = r"^badcase_[a-f0-9]{16}$"
+BAD_CASE_REPLAY_ID_PATTERN = r"^badreplay_[a-f0-9]{16}$"
 GIT_COMMIT_PATTERN = r"^[0-9a-f]{7,40}$"
 
 
@@ -38,6 +40,17 @@ class BadCaseFailureOrigin(StrEnum):
     RETRIEVAL = "retrieval"
     GENERATION = "generation"
     MIXED = "mixed"
+
+
+class BadCaseReplayStatus(StrEnum):
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+class BadCaseComparisonOutcome(StrEnum):
+    IMPROVED = "improved"
+    DEGRADED = "degraded"
+    UNRESOLVED = "unresolved"
 
 
 class EvaluationDatasetCaseDefinition(BaseModel):
@@ -179,12 +192,24 @@ class BadCaseRegistration(BaseModel):
     expected_answer: str | None = None
     actual_answer_summary: str | None = None
     expected_document_refs: list[DocumentReference] = Field(default_factory=list)
+    actual_citation_refs: list[DocumentReference] = Field(default_factory=list)
     created_by: str = Field(min_length=1)
     status: BadCaseStatus = BadCaseStatus.OPEN
     failure_origin_hint: BadCaseFailureOrigin | None = None
     dataset_id: str | None = Field(default=None, pattern=EVALUATION_DATASET_ID_PATTERN)
     dataset_case_id: str | None = Field(default=None, pattern=EVALUATION_DATASET_CASE_ID_PATTERN)
     originating_run_id: str | None = Field(default=None, pattern=EVALUATION_RUN_ID_PATTERN)
+    evaluation_mode: str | None = None
+    top_k: int = Field(default=5, ge=1, le=20)
+    enabled_unit_levels: list[RetrievalUnitLevel] = Field(
+        default_factory=lambda: list(RetrievalUnitLevel)
+    )
+    rerank_provider: str = Field(default="rule_based", min_length=1)
+    allow_rerank_fallback: bool = True
+    allow_generation_fallback: bool = True
+    answer_supported: bool | None = None
+    refusal_observed: bool | None = None
+    execution_error: str | None = None
     department: str | None = None
     classification: str | None = None
     document_type: str | None = None
@@ -208,6 +233,7 @@ class BadCaseRecord(BaseModel):
     expected_answer: str | None = None
     actual_answer_summary: str | None = None
     expected_document_refs: list[DocumentReference] = Field(default_factory=list)
+    actual_citation_refs: list[DocumentReference] = Field(default_factory=list)
     created_by: str = Field(min_length=1)
     created_at: datetime
     status: BadCaseStatus
@@ -215,8 +241,39 @@ class BadCaseRecord(BaseModel):
     dataset_id: str | None = Field(default=None, pattern=EVALUATION_DATASET_ID_PATTERN)
     dataset_case_id: str | None = Field(default=None, pattern=EVALUATION_DATASET_CASE_ID_PATTERN)
     originating_run_id: str | None = Field(default=None, pattern=EVALUATION_RUN_ID_PATTERN)
+    evaluation_mode: str | None = None
+    top_k: int = Field(default=5, ge=1, le=20)
+    enabled_unit_levels: list[RetrievalUnitLevel] = Field(default_factory=list)
+    rerank_provider: str = Field(default="rule_based", min_length=1)
+    allow_rerank_fallback: bool = True
+    allow_generation_fallback: bool = True
+    answer_supported: bool | None = None
+    refusal_observed: bool | None = None
+    execution_error: str | None = None
     department: str | None = None
     classification: str | None = None
     document_type: str | None = None
     question_type: str | None = None
 
+
+class BadCaseReplayRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    bad_case_replay_id: str = Field(pattern=BAD_CASE_REPLAY_ID_PATTERN)
+    bad_case_id: str = Field(pattern=BAD_CASE_ID_PATTERN)
+    environment: DeploymentEnvironment
+    replayed_by: str = Field(min_length=1)
+    git_commit: str | None = Field(default=None, pattern=GIT_COMMIT_PATTERN)
+    replay_trace_id: str = Field(min_length=1)
+    replay_retrieval_trace_id: str | None = None
+    replay_answer_summary: str = Field(min_length=1)
+    replay_citation_refs: list[DocumentReference] = Field(default_factory=list)
+    replay_answer_supported: bool
+    replay_refusal_observed: bool
+    replay_status: BadCaseReplayStatus
+    comparison_outcome: BadCaseComparisonOutcome | None = None
+    baseline_score: int = Field(ge=0, le=2)
+    replay_score: int = Field(ge=0, le=2)
+    comparison_summary: str = Field(min_length=1)
+    execution_error: str | None = None
+    created_at: datetime

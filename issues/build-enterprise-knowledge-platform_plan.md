@@ -353,7 +353,7 @@
 - 备注：Blocked by: BEKP-06-01, BEKP-07-02。
 
 ### BEKP-06-03 实现 bad case 沉淀与回归重放
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 6 / backend
 - 工作内容：实现 bad case 沉淀、重放和新旧结果比较流程，支持标记改善、退化或未解决。该 issue 不设计运维 UI，只保证后端回放闭环。
 - 结束的验收标准：评估与质量中心 SHALL 持久化 bad case 并支持基于 bad case 的回归验证； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:21-22; WHEN 运维人员或评估流程将某个失败问题标记为 bad case → THEN 系统 MUST 保存足够上下文使其后续可重放和比较； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:24-26; WHEN 新版本平台再次执行评估 → THEN 系统 MUST 能重跑历史 bad case 并报告其是否改善、退化或仍未解决； ref: openspec/changes/build-enterprise-knowledge-platform/specs/evaluation-quality-center/spec.md:28-30
