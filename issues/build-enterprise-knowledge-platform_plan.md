@@ -184,7 +184,7 @@
 - 备注：开放问题：权限模型粒度是文档、版本还是 chunk 仍待澄清。
 
 ### BEKP-03-04 实现多粒度检索单元与索引流程
-- 进度：开发=未开始；初审=未开始；回归=未开始；Git=未提交
+- 进度：开发=已完成；初审=已完成；回归=已完成；Git=已提交
 - 优先级 / 阶段 / 领域：P2 / Phase 3 / backend
 - 工作内容：实现 section 级、chunk 级和 document 级的检索单元与索引流程，并让派生单元稳定引用共享文档与版本主键。该 issue 不负责最终排序策略。
 - 结束的验收标准：检索引擎中心 SHALL 支持 section 级、chunk 级和 document 级召回； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:25-26; WHEN 某个问题既需要细粒度证据也需要更大范围上下文 → THEN 系统 MUST 能在同一次检索流程中召回相关 section、chunk 和 document； ref: openspec/changes/build-enterprise-knowledge-platform/specs/retrieval-engine/spec.md:28-30; WHEN 下游模块消费某个文档 → THEN 下游模块 MUST 使用统一的文档和文档版本标识； ref: openspec/changes/build-enterprise-knowledge-platform/specs/platform-foundation/spec.md:21-23
